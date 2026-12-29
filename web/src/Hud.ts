@@ -18,6 +18,7 @@ import { openSaveSlotsModal } from "./ui/SaveSlotsModal";
 import { openWeaponForge } from "./editor/WeaponForge";
 import { EFFECT_META, loadCustomWeapons } from "./editor/CustomWeapon";
 import { customWeaponEffects } from "./sim/tribe/CustomWeaponEffects";
+import { attachWeaponFxLayer } from "./render/WeaponFxLayer";
 
 /** The round-3 UI's pictures (scripts/import-hd.mjs copies them from design/). */
 const UI = "hd/ui/";
@@ -139,6 +140,7 @@ export function attachHud(
     return { button: b, sync };
   };
   const weather = attachWeather(hud);
+  const weaponFx = attachWeaponFxLayer(hud);
   const aiUs = makeAiBtn("us", "ai.player", () => autoAi.player, (v) => autoAi.setPlayer(v));
   const aiEnemy = makeAiBtn("enemy", "ai.enemy", () => autoAi.enemy, (v) => autoAi.setEnemy(v));
   const fogBtn = makeAiBtn(
@@ -775,7 +777,11 @@ export function attachHud(
               const nextStock = runtime.mainArrays.aShort[team]?.[stockIdx] ?? 0;
               const stockEl = btn.querySelector<HTMLElement>(".cw-stock");
               if (stockEl) stockEl.innerHTML = digits(String(nextStock));
-              const who = res.equippedId > 0 ? (runtime.unitNames[res.equippedId] || `Villager #${res.equippedId}`) : "Armoury stock";
+              const who = res.equippedId > 0
+                ? (runtime.unitNames[res.equippedId] || `Villager #${res.equippedId}`)
+                : res.dropped
+                  ? "outside Armoury (pick up)"
+                  : "Armoury stock";
               notify(`${w.name} ${effIcons} → ${who}`, iconFile);
             });
             items.push(btn);
@@ -831,6 +837,59 @@ export function attachHud(
   const groupRow = document.createElement("div");
   groupRow.className = "hud-sheet-row hud-group";
   sheet.append(villagerBox, groupRow);
+  // Make the compact villager profile card draggable anywhere on screen (mouse & touch).
+  const CARD_POS_KEY = "pt.villagerCardPos";
+  let cardPos: { left: number; top: number } | null = (() => {
+    try {
+      const raw = localStorage.getItem(CARD_POS_KEY);
+      if (!raw) return null;
+      const p = JSON.parse(raw);
+      return typeof p?.left === "number" && typeof p?.top === "number" ? { left: p.left, top: p.top } : null;
+    } catch { return null; }
+  })();
+  const applyCardPos = () => {
+    const isSingleCard = !villagerBox.hidden && !sheet.hidden;
+    if (isSingleCard && cardPos) {
+      const w = sheet.offsetWidth || 222;
+      const h = sheet.offsetHeight || 160;
+      const lx = Math.max(4, Math.min(window.innerWidth - w - 4, cardPos.left));
+      const ty = Math.max(26, Math.min(window.innerHeight - h - 4, cardPos.top));
+      sheet.style.left = `${lx}px`;
+      sheet.style.top = `${ty}px`;
+      sheet.style.right = "auto";
+      sheet.style.bottom = "auto";
+    } else {
+      sheet.style.left = "";
+      sheet.style.top = "";
+      sheet.style.right = "";
+      sheet.style.bottom = "";
+    }
+  };
+  let cardDrag: { pid: number; ox: number; oy: number } | null = null;
+  villagerBox.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0 || (ev.target instanceof Element && ev.target.closest("button"))) return;
+    ev.stopPropagation();
+    const rect = sheet.getBoundingClientRect();
+    cardDrag = { pid: ev.pointerId, ox: ev.clientX - rect.left, oy: ev.clientY - rect.top };
+    villagerBox.setPointerCapture(ev.pointerId);
+    villagerBox.classList.add("is-dragging");
+  });
+  villagerBox.addEventListener("pointermove", (ev) => {
+    if (!cardDrag || ev.pointerId !== cardDrag.pid) return;
+    ev.stopPropagation();
+    cardPos = { left: ev.clientX - cardDrag.ox, top: ev.clientY - cardDrag.oy };
+    applyCardPos();
+  });
+  const endCardDrag = (ev: PointerEvent) => {
+    if (!cardDrag || ev.pointerId !== cardDrag.pid) return;
+    cardDrag = null;
+    villagerBox.classList.remove("is-dragging");
+    if (cardPos) {
+      try { localStorage.setItem(CARD_POS_KEY, JSON.stringify(cardPos)); } catch { /* ignore */ }
+    }
+  };
+  villagerBox.addEventListener("pointerup", endCardDrag);
+  villagerBox.addEventListener("pointercancel", endCardDrag);
   const cellImg = (name: string, cls = "") => img(name, cls);
   const statBar = (icon: string, part: number, number = "") =>
     `<span class="hud-stat">${cellImg(icon)}<span class="hud-meter"><i style="width:${Math.round(Math.max(0, Math.min(1, part)) * 100)}%"></i></span>${number ? `<span class="n">${digits(number)}</span>` : ""}</span>`;
@@ -1037,6 +1096,7 @@ export function attachHud(
   };
 
   const track = () => {
+    weaponFx.draw(runtime, screen);
     // Shown for a moment after a tap: the order a tap gives (one tap, user 2026-10-26); with one
     // villager selected, his job's icon stays on it.
     const onMap = screen.touchPlay && game.loopMode === 1 && game.barMode === 1 && !screen.frozen;
@@ -1299,6 +1359,7 @@ export function attachHud(
       chiefPrompt.panel.hidden = !choosing || chiefSheet;
       show(boxPrompt.panel, onMap && touch.boxing);
       show(sheet, !touch.boxing && (building || menu || villager || listed || !!question));
+      applyCardPos();
       show(squadPrompt, !!question);
       if (question) {
         const { row, action } = question;
