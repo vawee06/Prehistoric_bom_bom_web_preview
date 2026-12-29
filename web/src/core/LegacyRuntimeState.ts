@@ -646,6 +646,13 @@ export class LegacyRuntimeState {
       return "clear";
     }
   })();
+  customWeaponsEnabled = (() => {
+    try {
+      return localStorage.getItem("pt.customWeaponsOn") !== "0";
+    } catch {
+      return true;
+    }
+  })();
   /** Per-frame cached vision bitmaps for Player 2 (Team 1) during 2P online matches. */
   private guestVisionTick = -1;
   private guestVisionMap: unknown = null;

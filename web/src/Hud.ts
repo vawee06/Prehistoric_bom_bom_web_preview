@@ -209,7 +209,41 @@ export function attachHud(
     });
   });
 
-  aiBar.append(aiUs.button, aiEnemy.button, fogBtn.button, weatherBtn, rosterBtn, savesHudBtn, forgeHudBtn);
+  const armsBtn = document.createElement("button");
+  armsBtn.type = "button";
+  armsBtn.className = "hud-ai-btn arms";
+  const syncArms = () => {
+    const active = game.callToArmsActive;
+    armsBtn.classList.toggle("is-on", active);
+    armsBtn.setAttribute("aria-pressed", String(active));
+    armsBtn.textContent = active ? "⚔ Recall" : "⚔ Arms";
+  };
+  armsBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    touch.command([12, 15]);
+    syncArms();
+  });
+  syncArms();
+
+  const customWpnToggle = document.createElement("button");
+  customWpnToggle.type = "button";
+  customWpnToggle.className = "hud-ai-btn custom-wpn";
+  const syncCustomWpn = () => {
+    const on = runtime.customWeaponsEnabled;
+    customWpnToggle.classList.toggle("is-on", on);
+    customWpnToggle.setAttribute("aria-pressed", String(on));
+    customWpnToggle.textContent = on ? "⚒ FX ON" : "⚒ FX OFF";
+  };
+  customWpnToggle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    runtime.customWeaponsEnabled = !runtime.customWeaponsEnabled;
+    try { localStorage.setItem("pt.customWeaponsOn", runtime.customWeaponsEnabled ? "1" : "0"); } catch { /* ignore */ }
+    shownBar = "";
+    syncCustomWpn();
+  });
+  syncCustomWpn();
+
+  aiBar.append(armsBtn, aiUs.button, aiEnemy.button, fogBtn.button, weatherBtn, customWpnToggle, rosterBtn, savesHudBtn, forgeHudBtn);
 
   // The vine links hang in front of the foliage, behind the pause button.
   hud.append(menuShade, menuList, bar, aiBar, menuButton);
@@ -753,7 +787,7 @@ export function attachHud(
         entry.addEventListener("click", () => tapBarItem(index, code));
         items.push(entry);
       });
-      if (kind === ARMOURY) {
+      if (kind === ARMOURY && runtime.customWeaponsEnabled) {
         const forged = loadCustomWeapons().filter((w) => w.enabled);
         if (forged.length > 0) {
           const sep = document.createElement("span");
@@ -1284,6 +1318,9 @@ export function attachHud(
         } else if (runtime.currentWeather !== weather.mode) {
           runtime.currentWeather = weather.mode;
         }
+        customWpnToggle.hidden = mp;
+        syncArms();
+        if (!mp) syncCustomWpn();
         syncWeather();
       }
       if (layout) drawCounts();

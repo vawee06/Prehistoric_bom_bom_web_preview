@@ -99,97 +99,153 @@ export function attachWeaponFxLayer(host: HTMLElement): { draw(rt: LegacyRuntime
       ctx.restore();
     }
 
+    const customOn = rt.customWeaponsEnabled !== false;
+
     // 2. Elemental weapon effect sprite on every unit holding a forged custom weapon
-    for (const [id, weapon] of customWeaponEffects.getEquippedEntries()) {
-      if ((e[UNIT_HP + id] ?? 0) <= 0) continue;
-      if (weapon.effects.length === 0) continue;
-      const p = unitPos(rt, screen, id);
-      if (p.x < -30 || p.x > width + 30 || p.y < -30 || p.y > height + 30) continue;
+    if (customOn) {
+      for (const [id, weapon] of customWeaponEffects.getEquippedEntries()) {
+        if ((e[UNIT_HP + id] ?? 0) <= 0) continue;
+        if (weapon.effects.length === 0) continue;
+        const p = unitPos(rt, screen, id);
+        if (p.x < -30 || p.x > width + 30 || p.y < -30 || p.y > height + 30) continue;
 
-      const fx = weapon.effects[0]!;
-      const meta = EFFECT_META[fx.id];
-      const bob = Math.sin(t * 2 + id) * 2;
+        const fx = weapon.effects[0]!;
+        const meta = EFFECT_META[fx.id];
+        const bob = Math.sin(t * 2 + id) * 2;
 
-      ctx.save();
-      // Subtle elemental glow near the unit's held weapon side
-      const gx = p.x + 11;
-      const gy = p.y - 4 + bob;
-      const grad = ctx.createRadialGradient(gx, gy, 1, gx, gy, 10);
-      grad.addColorStop(0, `${meta.color}cc`);
-      grad.addColorStop(1, `${meta.color}00`);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(gx, gy, 10, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.font = "12px system-ui, sans-serif";
-      ctx.fillText(meta.emoji, gx, gy);
-      ctx.restore();
-    }
-
-    // 3. Continuous animated status sprites over affected enemies
-    for (const [id, st] of customWeaponEffects.getStatusEntries()) {
-      if ((e[UNIT_HP + id] ?? 0) <= 0) continue;
-      const p = unitPos(rt, screen, id);
-      if (p.x < -30 || p.x > width + 30 || p.y < -30 || p.y > height + 30) continue;
-
-      // Flame DoT sprite (flickering fire + rising embers)
-      if (tick < st.flameUntil) {
-        const flicker = Math.sin(t * 5 + id) * 2;
         ctx.save();
-        const grad = ctx.createRadialGradient(p.x, p.y - 6, 2, p.x, p.y - 6, 16);
-        grad.addColorStop(0, "rgba(255, 190, 60, 0.7)");
-        grad.addColorStop(0.6, "rgba(249, 115, 22, 0.35)");
-        grad.addColorStop(1, "rgba(239, 68, 68, 0)");
+        const gx = p.x + 11;
+        const gy = p.y - 4 + bob;
+        const grad = ctx.createRadialGradient(gx, gy, 1, gx, gy, 10);
+        grad.addColorStop(0, `${meta.color}cc`);
+        grad.addColorStop(1, `${meta.color}00`);
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(p.x, p.y - 6, 16, 0, Math.PI * 2);
+        ctx.arc(gx, gy, 10, 0, Math.PI * 2);
         ctx.fill();
-        ctx.font = "16px system-ui, sans-serif";
-        ctx.fillText("🔥", p.x + flicker * 0.6, p.y - 12 - Math.abs(flicker));
-        // Rising ember spark
-        const emberY = p.y - 10 - ((now * 0.04 + id * 17) % 18);
-        ctx.fillStyle = "#fde047";
-        ctx.beginPath();
-        ctx.arc(p.x + Math.sin(t * 3 + id) * 6, emberY, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
 
-      // Stun orbiting bolts above head
-      if (tick < st.stunUntil) {
-        const ox = Math.cos(t * 3.5 + id) * 8;
-        ctx.save();
-        ctx.font = "14px system-ui, sans-serif";
-        ctx.fillText("⚡", p.x + ox, p.y - 20);
-        ctx.restore();
-      }
-
-      // Frost crystal aura
-      if (tick < st.frostUntil) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 13, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
         ctx.font = "12px system-ui, sans-serif";
-        ctx.fillText("❄", p.x - 10, p.y - 12);
+        ctx.fillText(meta.emoji, gx, gy);
         ctx.restore();
       }
 
-      // Poison bubbling droplets
-      if (tick < st.poisonUntil) {
-        const rise = (now * 0.03 + id * 13) % 14;
+      // 3. Continuous animated status sprites over affected enemies
+      for (const [id, st] of customWeaponEffects.getStatusEntries()) {
+        if ((e[UNIT_HP + id] ?? 0) <= 0) continue;
+        const p = unitPos(rt, screen, id);
+        if (p.x < -30 || p.x > width + 30 || p.y < -30 || p.y > height + 30) continue;
+
+        if (tick < st.flameUntil) {
+          const flicker = Math.sin(t * 5 + id) * 2;
+          ctx.save();
+          const grad = ctx.createRadialGradient(p.x, p.y - 6, 2, p.x, p.y - 6, 16);
+          grad.addColorStop(0, "rgba(255, 190, 60, 0.7)");
+          grad.addColorStop(0.6, "rgba(249, 115, 22, 0.35)");
+          grad.addColorStop(1, "rgba(239, 68, 68, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y - 6, 16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = "16px system-ui, sans-serif";
+          ctx.fillText("🔥", p.x + flicker * 0.6, p.y - 12 - Math.abs(flicker));
+          const emberY = p.y - 10 - ((now * 0.04 + id * 17) % 18);
+          ctx.fillStyle = "#fde047";
+          ctx.beginPath();
+          ctx.arc(p.x + Math.sin(t * 3 + id) * 6, emberY, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        if (tick < st.stunUntil) {
+          const ox = Math.cos(t * 3.5 + id) * 8;
+          ctx.save();
+          ctx.font = "14px system-ui, sans-serif";
+          ctx.fillText("⚡", p.x + ox, p.y - 20);
+          ctx.restore();
+        }
+
+        if (tick < st.frostUntil) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 13, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.font = "12px system-ui, sans-serif";
+          ctx.fillText("❄", p.x - 10, p.y - 12);
+          ctx.restore();
+        }
+
+        if (tick < st.poisonUntil) {
+          const rise = (now * 0.03 + id * 13) % 14;
+          ctx.save();
+          ctx.font = "12px system-ui, sans-serif";
+          ctx.fillText("☠", p.x, p.y - 14 - rise * 0.35);
+          ctx.fillStyle = "rgba(74, 222, 128, 0.85)";
+          ctx.beginPath();
+          ctx.arc(p.x - 5 + Math.sin(t * 2 + id) * 4, p.y - 4 - rise, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    // 3b. Target-tracking thrown projectiles (always curve squarely into the live target)
+    for (let i = customWeaponEffects.projectiles.length - 1; i >= 0; i -= 1) {
+      const proj = customWeaponEffects.projectiles[i]!;
+      const age = now - proj.createdAt;
+      const frac = age / proj.durationMs;
+
+      // Keep tracking the target's live position while alive so the throw never misses
+      if ((e[UNIT_HP + proj.targetId] ?? 0) > 0) {
+        proj.lastTargetCol = (e[UNIT_X + proj.targetId] ?? 0) + (e[UNIT_OFFSET_X + proj.targetId] ?? 0) / 22;
+        proj.lastTargetRow = (e[UNIT_Y + proj.targetId] ?? 0) + (e[UNIT_OFFSET_Y + proj.targetId] ?? 0) / 16;
+      }
+
+      const start = screen.tileToCss(proj.fromCol + 0.5, proj.fromRow + 0.5);
+      const end = screen.tileToCss(proj.lastTargetCol + 0.5, proj.lastTargetRow + 0.5);
+
+      if (frac >= 1) {
+        // Impact flash right on the target
         ctx.save();
-        ctx.font = "12px system-ui, sans-serif";
-        ctx.fillText("☠", p.x, p.y - 14 - rise * 0.35);
-        ctx.fillStyle = "rgba(74, 222, 128, 0.85)";
         ctx.beginPath();
-        ctx.arc(p.x - 5 + Math.sin(t * 2 + id) * 4, p.y - 4 - rise, 2.2, 0, Math.PI * 2);
+        ctx.arc(end.x, end.y - 4, 8, 0, Math.PI * 2);
+        ctx.fillStyle = `${proj.fxColor}cc`;
         ctx.fill();
         ctx.restore();
+        customWeaponEffects.projectiles.splice(i, 1);
+        continue;
       }
+
+      const arcHeight = Math.min(36, Math.max(12, Math.hypot(end.x - start.x, end.y - start.y) * 0.25));
+      const x = start.x + (end.x - start.x) * frac;
+      const y = start.y + (end.y - start.y) * frac - Math.sin(frac * Math.PI) * arcHeight;
+      const dx = end.x - start.x;
+      const dy = end.y - start.y - Math.cos(frac * Math.PI) * Math.PI * arcHeight;
+      const angle = Math.atan2(dy, dx);
+
+      ctx.save();
+      // Short luminous trail
+      const prevF = Math.max(0, frac - 0.14);
+      const px = start.x + (end.x - start.x) * prevF;
+      const py = start.y + (end.y - start.y) * prevF - Math.sin(prevF * Math.PI) * arcHeight;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(x, y);
+      ctx.strokeStyle = `${proj.fxColor}aa`;
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.font = "14px system-ui, sans-serif";
+      ctx.fillText(proj.icon, 0, 0);
+      if (proj.fxEmoji) {
+        ctx.font = "10px system-ui, sans-serif";
+        ctx.fillText(proj.fxEmoji, -6, -4);
+      }
+      ctx.restore();
     }
 
     // 4. One-shot hit/pickup burst sprites

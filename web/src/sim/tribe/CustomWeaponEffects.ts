@@ -29,7 +29,7 @@ import {
   UNIT_X,
   UNIT_Y,
 } from "../../core/DenseLayout";
-import { loadCustomWeapons, type CustomWeapon } from "../../editor/CustomWeapon";
+import { EFFECT_META, loadCustomWeapons, type CustomWeapon } from "../../editor/CustomWeapon";
 
 const TICKS_PER_SEC = 8;
 
@@ -61,6 +61,20 @@ export interface FxBurst {
   createdAt: number;
 }
 
+export interface Projectile {
+  id: number;
+  fromCol: number;
+  fromRow: number;
+  targetId: number;
+  lastTargetCol: number;
+  lastTargetRow: number;
+  icon: string;
+  fxEmoji: string;
+  fxColor: string;
+  createdAt: number;
+  durationMs: number;
+}
+
 const clampByte = (v: number, lo: number, hi: number): number =>
   Math.max(lo, Math.min(hi, Math.round(v)));
 
@@ -68,6 +82,7 @@ class CustomWeaponEffectsController {
   private initialized = false;
   private lastTick = -1;
   private nextDropId = 1;
+  private nextProjId = 1;
   private readonly prevHp = new Int16Array(101);
   private readonly prevHeld = new Int8Array(101);
   private readonly prevX = new Int16Array(101);
@@ -76,11 +91,13 @@ class CustomWeaponEffectsController {
   private readonly statuses = new Map<number, ActiveStatus>();
   readonly droppedWeapons: DroppedWeapon[] = [];
   readonly bursts: FxBurst[] = [];
+  readonly projectiles: Projectile[] = [];
 
   reset(): void {
     this.initialized = false;
     this.lastTick = -1;
     this.nextDropId = 1;
+    this.nextProjId = 1;
     this.prevHp.fill(0);
     this.prevHeld.fill(9);
     this.prevX.fill(0);
@@ -89,6 +106,7 @@ class CustomWeaponEffectsController {
     this.statuses.clear();
     this.droppedWeapons.length = 0;
     this.bursts.length = 0;
+    this.projectiles.length = 0;
   }
 
   getEquippedWeapon(unitId: number): CustomWeapon | null {
@@ -308,7 +326,10 @@ class CustomWeaponEffectsController {
       if (picked) continue;
     }
 
-    // 3. Detect newly damaged units from this tick's combat and trigger attacker's forged weapon effects
+    // 3. Detect newly damaged units from this tick's combat:
+    //    - Emit a target-tracking projectile for any ranged throw (so animations always land on the target)
+    //    - Trigger custom weapon bonus damage & on-hit effects when rt.customWeaponsEnabled is ON
+    const customOn = rt.customWeaponsEnabled !== false;
     for (let targetId = 1; targetId <= 100; targetId += 1) {
       const hp = e[UNIT_HP + targetId] ?? 0;
       const before = this.prevHp[targetId] ?? 0;
@@ -316,14 +337,46 @@ class CustomWeaponEffectsController {
         const dmgTaken = before - hp;
         const attacker = this.findAttacker(rt, targetId);
         if (attacker) {
-          this.applyOnHit(rt, attacker.id, targetId, dmgTaken, attacker.weapon, tick);
+          const ax = e[UNIT_X + attacker.id] ?? 0;
+          const ay = e[UNIT_Y + attacker.id] ?? 0;
+          const tx = e[UNIT_X + targetId] ?? 0;
+          const ty = e[UNIT_Y + targetId] ?? 0;
+          const dist = Math.hypot(ax - tx, ay - ty);
+          const held = e[UNIT_HELD_ITEM + attacker.id] ?? 9;
+          const isRanged = attacker.weapon?.slot === "ranged" || held === 1 || held === 2 || dist > 1.8;
+          if (isRanged && dist <= 8.5) {
+            const firstFx = customOn && attacker.weapon && attacker.weapon.effects.length > 0
+              ? EFFECT_META[attacker.weapon.effects[0]!.id]
+              : null;
+            this.projectiles.push({
+              id: this.nextProjId++,
+              fromCol: ax + (e[UNIT_OFFSET_X + attacker.id] ?? 0) / 22,
+              fromRow: ay + (e[UNIT_OFFSET_Y + attacker.id] ?? 0) / 16,
+              targetId,
+              lastTargetCol: tx + (e[UNIT_OFFSET_X + targetId] ?? 0) / 22,
+              lastTargetRow: ty + (e[UNIT_OFFSET_Y + targetId] ?? 0) / 16,
+              icon: held === 1 ? "🪨" : "🔱",
+              fxEmoji: firstFx ? firstFx.emoji : "",
+              fxColor: firstFx ? firstFx.color : "#fde047",
+              createdAt: performance.now(),
+              durationMs: Math.max(160, Math.min(380, dist * 55)),
+            });
+            if (this.projectiles.length > 40) this.projectiles.shift();
+          }
+          if (customOn && attacker.weapon) {
+            this.applyOnHit(rt, attacker.id, targetId, dmgTaken, attacker.weapon, tick);
+          }
         }
       }
     }
 
     // 4. Tick active status effects (stun, flame, frost, poison) AFTER hit detection
     //    so burn/poison DoT never re-triggers on-hit effects on the same tick.
-    this.tickStatuses(rt, tick);
+    if (customOn) {
+      this.tickStatuses(rt, tick);
+    } else if (this.statuses.size > 0) {
+      this.statuses.clear();
+    }
 
     // 5. Optional: keep unused override parameter lint-clean (used only in tests/extensions)
     void overrideWeapons;
@@ -338,7 +391,7 @@ class CustomWeaponEffectsController {
     }
   }
 
-  private findAttacker(rt: LegacyRuntimeState, targetId: number): { id: number; weapon: CustomWeapon } | null {
+  private findAttacker(rt: LegacyRuntimeState, targetId: number): { id: number; weapon: CustomWeapon | null } | null {
     const e = rt.denseState;
     const tx = e[UNIT_X + targetId] ?? -1;
     const ty = e[UNIT_Y + targetId] ?? -1;
@@ -348,15 +401,17 @@ class CustomWeaponEffectsController {
     let bestWeapon: CustomWeapon | null = null;
     let bestDistSq = Infinity;
 
-    for (const [id, weapon] of this.unitWeapon) {
-      const attackerTeam = id <= 50 ? 0 : 1;
-      if (attackerTeam === targetTeam) continue;
+    const aStart = targetTeam === 0 ? 51 : 1;
+    const aEnd = targetTeam === 0 ? 100 : 50;
+    for (let id = aStart; id <= aEnd; id += 1) {
       if ((e[UNIT_HP + id] ?? 0) <= 0) continue;
-
+      const weapon = this.unitWeapon.get(id) ?? null;
+      const held = e[UNIT_HELD_ITEM + id] ?? 9;
+      const isRanged = weapon?.slot === "ranged" || held === 1 || held === 2;
+      const maxRange = isRanged ? 8 : 2.2;
       const ax = e[UNIT_X + id] ?? -1;
       const ay = e[UNIT_Y + id] ?? -1;
       const distSq = (ax - tx) ** 2 + (ay - ty) ** 2;
-      const maxRange = weapon.slot === "ranged" ? 7 : 2;
       if (distSq <= maxRange * maxRange && distSq < bestDistSq) {
         bestDistSq = distSq;
         bestId = id;
@@ -364,7 +419,7 @@ class CustomWeaponEffectsController {
       }
     }
 
-    return bestWeapon ? { id: bestId, weapon: bestWeapon } : null;
+    return bestId > 0 ? { id: bestId, weapon: bestWeapon } : null;
   }
 
   private ensureStatus(unitId: number, e: Int16Array | Int8Array): ActiveStatus {
