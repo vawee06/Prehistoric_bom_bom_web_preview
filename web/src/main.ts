@@ -19,6 +19,7 @@ import { languageFolder, loadVillagerNames } from "./story/StoryData";
 import { loadUiTexts, translate } from "./text/UiText";
 import { PixiMap } from "./render/PixiMap";
 import { autoAi } from "./sim/tribe/AutoAi";
+import { weatherEffects } from "./sim/tribe/WeatherEffects";
 // The Chinese strings; docs/translation-zh-CN.json is their single source.
 import zhTranslation from "../../docs/translation-zh-CN.json";
 
@@ -139,6 +140,7 @@ function tick(): void {
   // runs F() (the frame dispatch).
   runtime.stepGameplayFramePrep();
   autoAi.step(runtime);
+  weatherEffects.step(runtime);
   touch.afterStep();
   runtime.input.endTick();
   keys.endTick();

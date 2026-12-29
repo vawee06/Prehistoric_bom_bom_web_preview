@@ -8,6 +8,7 @@ import type { WideScreen } from "./WideScreen";
 import { openMapEditor } from "./editor/MapEditor";
 import { openMultiplayerLobby } from "./multiplayer/MultiplayerLobby";
 import type { PeerSession } from "./multiplayer/PeerSession";
+import { weatherEffects } from "./sim/tribe/WeatherEffects";
 
 /**
  * The start-up picture and the start menus (round 4, user 2026-10-22; design: canvas artboard
@@ -176,7 +177,9 @@ export function attachStartMenu(
       activePeer = null;
       runtime.multiplayerActive = false;
       runtime.sendMultiplayerOrder = null;
+      runtime.sendMultiplayerWeather = null;
     }
+    weatherEffects.reset();
     history.length = 0;
     pending = { custom, resume, difficulty, map };
     loadingStart = performance.now();
@@ -297,6 +300,7 @@ export function attachStartMenu(
             runtime.multiplayerActive = true;
             runtime.multiplayerTeam = team;
             runtime.fogDisabled = false;
+            runtime.currentWeather = "clear";
             pendingGuestFocus = team === 1;
             const remoteTeam: 0 | 1 = team === 0 ? 1 : 0;
             const remoteMinId = remoteTeam === 0 ? 1 : 51;
@@ -320,10 +324,15 @@ export function attachStartMenu(
                   -1,
                   runtime.buildingPlacementOptions(),
                 );
+              } else if (msg.type === "weather") {
+                runtime.currentWeather = msg.mode;
               }
             });
             runtime.sendMultiplayerOrder = (unitIds, cell, x, y, run) => {
               session.send({ type: "order", unitIds, cell, x, y, run });
+            };
+            runtime.sendMultiplayerWeather = (mode) => {
+              session.send({ type: "weather", mode });
             };
             custom = true;
             difficulty = level;

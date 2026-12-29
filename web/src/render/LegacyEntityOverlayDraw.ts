@@ -186,6 +186,8 @@ import { UNIT_FLAGS, UNIT_HP, UNIT_MAX_HP, UNIT_MELEE_SKILL, UNIT_RANGED_SKILL, 
 export type LegacyEntityOverlayDrawState = {
   /** On touch screens the active selection is authoritative, including "none". */
   readonly touchSelected?: boolean;
+  /** Web rendering option: also draw health/skill bars for Team 1 units (51..100). */
+  readonly showTeam1Bars?: boolean;
   /** f.s:Z (#365). */
   readonly sFlag: boolean;
   /** f.ao:I (#211). */
@@ -365,8 +367,8 @@ export function stepLegacyEntityOverlayDraw(
     );
   }
 
-  // Offsets 626-1514: everything below is gated on aq<=50.
-  if (state.aq <= 50) {
+  // Offsets 626-1514: original gates on aq<=50; web enables showTeam1Bars so Team 2 units also show HP bars.
+  if (state.aq <= 50 || state.showTeam1Bars) {
     // Only the original keypad input uses hover, cursor cells and building focus.
     const focused = state.touchSelected ?? (() => {
       const cell = state.gridC[state.viewportOriginK + state.scrollA]?.[state.viewportOriginI + state.scrollY] ?? 0;

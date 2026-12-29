@@ -16,6 +16,7 @@ export type MultiplayerMessage =
   | { type: "start"; map: CustomMapData; difficulty: 1 | 2; seed: number }
   | { type: "order"; unitIds: number[]; cell: number; x: number; y: number; run: boolean }
   | { type: "build"; kind: number; x: number; y: number }
+  | { type: "weather"; mode: "clear" | "rain" | "storm" }
   | { type: "chat"; text: string }
   | { type: "ping"; ts: number }
   | { type: "pong"; ts: number };

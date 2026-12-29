@@ -159,7 +159,8 @@ export function attachHud(
   };
   weatherBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    weather.cycle();
+    if (runtime.multiplayerActive) return;
+    runtime.currentWeather = weather.cycle();
     syncWeather();
   });
   syncWeather();
@@ -1136,6 +1137,12 @@ export function attachHud(
         fogBtn.button.hidden = mp;
         fogBtn.button.disabled = mp;
         if (!mp) { aiUs.sync(); aiEnemy.sync(); fogBtn.sync(); }
+        weatherBtn.disabled = mp;
+        if (mp) {
+          weather.setMode(runtime.currentWeather);
+        } else if (runtime.currentWeather !== weather.mode) {
+          runtime.currentWeather = weather.mode;
+        }
         syncWeather();
       }
       if (layout) drawCounts();

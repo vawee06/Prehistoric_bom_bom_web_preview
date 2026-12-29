@@ -637,6 +637,15 @@ export class LegacyRuntimeState {
   multiplayerActive = false;
   multiplayerTeam: 0 | 1 = 0;
   sendMultiplayerOrder: ((unitIds: number[], cell: number, x: number, y: number, run: boolean) => void) | null = null;
+  sendMultiplayerWeather: ((mode: "clear" | "rain" | "storm") => void) | null = null;
+  currentWeather: "clear" | "rain" | "storm" = (() => {
+    try {
+      const v = localStorage.getItem("pt.weather");
+      return v === "rain" || v === "storm" ? v : "clear";
+    } catch {
+      return "clear";
+    }
+  })();
   /** Per-frame cached vision bitmaps for Player 2 (Team 1) during 2P online matches. */
   private guestVisionTick = -1;
   private guestVisionMap: unknown = null;

@@ -149,6 +149,7 @@ export function personOps(rt: LegacyRuntimeState, id: number, x: number, y: numb
         sFlag: g.cameraSFlag, ao, ap, vByte: g.loopMode, Y: state.Y, aq: state.aq, ar: state.ar, as: state.as,
         at: state.at, frameLayoutAq: g.frameLayoutAq, kByte: g.kByte, cWByte: hover, FByte: g.selectionGroup,
         touchSelected: touch ? selected : undefined,
+        showTeam1Bars: true,
         entityFocusFlag: g.entityFocusFlag, viewportOriginK: g.cameraRow, scrollA: g.cursorRow,
         viewportOriginI: g.cameraColumn, scrollY: g.cursorColumn, XByte: touch ? 0 : g.unitInBuilding, zAfCursorVFlag: g.zAfCursorVFlag,
         // The original roster parks a green cross on its first adult. Touch
