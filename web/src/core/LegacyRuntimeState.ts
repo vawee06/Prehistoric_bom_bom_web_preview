@@ -637,6 +637,11 @@ export class LegacyRuntimeState {
   multiplayerActive = false;
   multiplayerTeam: 0 | 1 = 0;
   sendMultiplayerOrder: ((unitIds: number[], cell: number, x: number, y: number, run: boolean) => void) | null = null;
+  /** Per-frame cached vision bitmaps for Player 2 (Team 1) during 2P online matches. */
+  private guestVisionTick = -1;
+  private guestVisionMap: unknown = null;
+  private readonly guestVisible = new Uint8Array(96 * 96);
+  private readonly guestExplored = new Uint8Array(96 * 96);
 
   // CORRECTED (2026-09-07): these are `f.b:[[B]`/`f.c:[[B]`, allocated by
   // `e.i()` (bytecode/e-javap.txt offset 22..45, two back-to-back
@@ -748,8 +753,63 @@ export class LegacyRuntimeState {
     };
   }
 
+  private refreshGuestVision(): void {
+    if (this.guestVisionMap !== this.activeMap) {
+      this.guestVisionMap = this.activeMap;
+      this.guestExplored.fill(0);
+      this.guestVisionTick = -1;
+    }
+    const tick = this.game.missionFrame ?? 0;
+    if (this.guestVisionTick === tick) return;
+    this.guestVisionTick = tick;
+    this.guestVisible.fill(0);
+    const w = this.game.mapWidth || 96;
+    const h = this.game.mapHeight || 96;
+    const e = this.denseState;
+    const reveal = (cx: number, cy: number, radius: number) => {
+      const r2 = radius * radius;
+      const minY = Math.max(0, cy - radius);
+      const maxY = Math.min(h - 1, cy + radius);
+      const minX = Math.max(0, cx - radius);
+      const maxX = Math.min(w - 1, cx + radius);
+      for (let y = minY; y <= maxY; y += 1) {
+        const dy = y - cy;
+        const row = y * 96;
+        for (let x = minX; x <= maxX; x += 1) {
+          const dx = x - cx;
+          if (dx * dx + dy * dy <= r2) {
+            this.guestVisible[row + x] = 1;
+            this.guestExplored[row + x] = 1;
+          }
+        }
+      }
+    };
+    for (let id = 51; id <= 100; id += 1) {
+      if ((e[1919 + id] ?? 0) <= 0) continue; // UNIT_HP
+      const ux = e[id] ?? -1; // UNIT_X
+      const uy = e[101 + id] ?? -1; // UNIT_Y
+      if (ux < 0 || uy < 0 || ux >= w || uy >= h) continue;
+      const sight = Math.max(5, Math.min(12, e[4949 + id] || 8)); // UNIT_VISION
+      reveal(ux, uy, sight);
+    }
+    for (let id = 31; id <= 60; id += 1) {
+      if ((e[8505 + id] ?? 0) <= 0 && (e[8566 + id] ?? 0) <= 0) continue; // BLD_HP / BLD_MAX_HP
+      const bx = e[8383 + id] ?? -1; // BLD_X
+      const by = e[8444 + id] ?? -1; // BLD_Y
+      if (bx < 0 || by < 0 || bx >= w || by >= h) continue;
+      reveal(bx, by, 9);
+    }
+  }
+
   /** Raw f.a(int,int) class lookup over the two confirmed bit planes. */
   occupancyClass(x: number, y: number): number {
+    if (this.multiplayerActive && this.multiplayerTeam === 1) {
+      if (x < 0 || y < 0 || x >= 96 || y >= 96) return 2;
+      this.refreshGuestVision();
+      const idx = y * 96 + x;
+      if (this.guestVisible[idx]) return 0;
+      return this.guestExplored[idx] ? 1 : 2;
+    }
     if (this.fogDisabled && !this.multiplayerActive) return 0;
     return legacyOccupancyClass(this.mainArrays.aInt, x, y);
   }

@@ -77,7 +77,8 @@ export function attachHud(
     return { group, digits, name, text: "" };
   });
   const drawCounts = () => {
-    const row = runtime.mainArrays.aShort[0];
+    const team = runtime.multiplayerActive ? runtime.multiplayerTeam : 0;
+    const row = runtime.mainArrays.aShort[team];
     const table = runtime.packedOffsets[146] ?? 0;
     const value = (i: number) => row?.[runtime.packedBytes[table + i] ?? 0] ?? 0;
     const texts = [

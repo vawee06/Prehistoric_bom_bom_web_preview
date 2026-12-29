@@ -75,6 +75,8 @@ export interface CustomMapGenOptions {
   animalCount: number; // 0..20
   villagerCount: number; // 4..18
   stock: TribeStock;
+  /** When true (2P online matches), both teams get identical starting bases, units, and stock. */
+  symmetrical?: boolean;
 }
 
 export const TILE_GRASS = 0;
@@ -292,6 +294,14 @@ export function generateCustomMap(opts: CustomMapGenOptions): CustomMapData {
   placeNearby(pCampX, pCampY, 8, 12, TILE_BONE);
   for (let i = 0; i < 4; i += 1) placeNearby(pCampX, pCampY, 7, 13, TILE_TREE + (i % 4));
   for (let i = 0; i < 3; i += 1) placeNearby(pCampX, pCampY, 8, 13, TILE_STONE);
+  if (opts.symmetrical) {
+    placeNearby(eCampX, eCampY, 5, 9, TILE_BERRY_1);
+    placeNearby(eCampX, eCampY, 6, 10, TILE_BERRY_2);
+    placeNearby(eCampX, eCampY, 6, 11, TILE_BERRY_3);
+    placeNearby(eCampX, eCampY, 8, 12, TILE_BONE);
+    for (let i = 0; i < 4; i += 1) placeNearby(eCampX, eCampY, 7, 13, TILE_TREE + (i % 4));
+    for (let i = 0; i < 3; i += 1) placeNearby(eCampX, eCampY, 8, 13, TILE_STONE);
+  }
 
   // Scatter extra berry bushes & bone piles across the map.
   const extraFood = 3 * density;
@@ -303,18 +313,25 @@ export function generateCustomMap(opts: CustomMapGenOptions): CustomMapData {
     }
   }
 
-  // Starting buildings: player camp + store, enemy base mirroring standard custom maps.
-  const buildings: CustomMapBuilding[] = [
-    { team: 0, type: 3, x: pCampX, y: pCampY - 2, level: 1 }, // Chief's hut
-    { team: 0, type: 6, x: pCampX - 3, y: pCampY + 2, level: 1 }, // Store
-    { team: 1, type: 6, x: eCampX, y: eCampY, level: 1 }, // Enemy Store
-    { team: 1, type: 2, x: eCampX - 4, y: eCampY - 2, level: 2 }, // Enemy Hut
-    { team: 1, type: 2, x: eCampX + 3, y: eCampY + 3, level: 1 }, // Enemy Hut
-    { team: 1, type: 0, x: eCampX - 3, y: eCampY + 4, level: 2 }, // Enemy Armoury
-    { team: 1, type: 11, x: eCampX - 6, y: eCampY + 2, level: 2 }, // Enemy Tower
-  ];
+  // Starting buildings: symmetrical Chief's hut + Store for 2P online, or standard CPU base for 1P.
+  const buildings: CustomMapBuilding[] = opts.symmetrical
+    ? [
+        { team: 0, type: 3, x: pCampX, y: pCampY - 2, level: 1 }, // Player 1 Chief's hut
+        { team: 0, type: 6, x: pCampX - 3, y: pCampY + 2, level: 1 }, // Player 1 Store
+        { team: 1, type: 3, x: eCampX, y: eCampY - 2, level: 1 }, // Player 2 Chief's hut
+        { team: 1, type: 6, x: eCampX + 3, y: eCampY + 2, level: 1 }, // Player 2 Store
+      ]
+    : [
+        { team: 0, type: 3, x: pCampX, y: pCampY - 2, level: 1 }, // Chief's hut
+        { team: 0, type: 6, x: pCampX - 3, y: pCampY + 2, level: 1 }, // Store
+        { team: 1, type: 6, x: eCampX, y: eCampY, level: 1 }, // Enemy Store
+        { team: 1, type: 2, x: eCampX - 4, y: eCampY - 2, level: 2 }, // Enemy Hut
+        { team: 1, type: 2, x: eCampX + 3, y: eCampY + 3, level: 1 }, // Enemy Hut
+        { team: 1, type: 0, x: eCampX - 3, y: eCampY + 4, level: 2 }, // Enemy Armoury
+        { team: 1, type: 11, x: eCampX - 6, y: eCampY + 2, level: 2 }, // Enemy Tower
+      ];
 
-  // Starting units: player chief + villagers, enemy defenders.
+  // Starting units: identical Chief + villagerCount for both teams in 2P symmetrical mode.
   const units: CustomMapUnit[] = [
     { team: 0, x: pCampX, y: pCampY + 3, age: 35, role: 3 }, // Chief
   ];
@@ -329,17 +346,32 @@ export function generateCustomMap(opts: CustomMapGenOptions): CustomMapData {
       role: i % 2 === 0 ? 2 : 1,
     });
   }
-  const enemyUnits = 8;
-  for (let i = 0; i < enemyUnits; i += 1) {
-    const col = (i % 4) - 2;
-    const row = Math.floor(i / 4) + 1;
-    units.push({
-      team: 1,
-      x: clampInt(eCampX + col, 2, width - 3, eCampX),
-      y: clampInt(eCampY + row, 2, height - 3, eCampY),
-      age: 14 + Math.floor(rng() * 12),
-      role: 2,
-    });
+  if (opts.symmetrical) {
+    units.push({ team: 1, x: eCampX, y: eCampY + 3, age: 35, role: 3 }); // Player 2 Chief
+    for (let i = 0; i < villagerCount; i += 1) {
+      const col = (i % 4) - 2;
+      const row = Math.floor(i / 4) + 1;
+      units.push({
+        team: 1,
+        x: clampInt(eCampX + col, 2, width - 3, eCampX),
+        y: clampInt(eCampY + row, 2, height - 3, eCampY),
+        age: 14 + Math.floor(rng() * 10),
+        role: i % 2 === 0 ? 2 : 1,
+      });
+    }
+  } else {
+    const enemyUnits = 8;
+    for (let i = 0; i < enemyUnits; i += 1) {
+      const col = (i % 4) - 2;
+      const row = Math.floor(i / 4) + 1;
+      units.push({
+        team: 1,
+        x: clampInt(eCampX + col, 2, width - 3, eCampX),
+        y: clampInt(eCampY + row, 2, height - 3, eCampY),
+        age: 14 + Math.floor(rng() * 12),
+        role: 2,
+      });
+    }
   }
 
   // Animals scattered on open land.
@@ -375,7 +407,7 @@ export function generateCustomMap(opts: CustomMapGenOptions): CustomMapData {
     units,
     animals,
     stock,
-    enemyStock: [1000, 2000, 2000, 2000, 2000],
+    enemyStock: opts.symmetrical ? [...stock] as TribeStock : [1000, 2000, 2000, 2000, 2000],
   };
 }
 

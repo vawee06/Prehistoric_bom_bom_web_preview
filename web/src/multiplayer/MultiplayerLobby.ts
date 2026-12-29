@@ -163,6 +163,7 @@ export function openMultiplayerLobby(host: HTMLElement, callbacks: MultiplayerLo
           animalCount: 8,
           villagerCount: 10,
           stock: [0, 15, 25, 15, 8],
+          symmetrical: true,
         });
         pendingMap = map;
         session.send({ type: "start", map, difficulty: 1, seed });

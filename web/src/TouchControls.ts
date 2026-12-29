@@ -281,8 +281,11 @@ export function attachTouchControls(
     if (villager) return screen.buildingMenuOpen ? null : [villager.id, 0];
     const [rawX, rawY] = tileAt(x, y);
     const cell = unitAt(Math.max(0, Math.min(game.mapWidth - 1, rawX)), Math.max(0, Math.min(rowLimit() - 1, rawY)));
-    // IDs 1..30 belong to us. The building's assigned villager can be nonzero.
-    if (cell >= 0 || cell < -30) return null;
+    // IDs 1..30 belong to Team 0 (Host); 31..60 belong to Team 1 (Guest in 2P online).
+    const isGuest = runtime.multiplayerActive && runtime.multiplayerTeam === 1;
+    const minCell = isGuest ? -60 : -30;
+    const maxCell = isGuest ? -31 : -1;
+    if (cell > maxCell || cell < minCell) return null;
     if (game.barMode !== 0 && game.barMode !== 2 && game.barMode !== 4) return null;
     if ((game.barMode === 2 || game.barMode === 4) && viewedVillager() > 0 && (runtime.denseState[BLD_KIND - cell] ?? 0) === 6) return null; // theirs: BUG-080
     return [0, -cell];
