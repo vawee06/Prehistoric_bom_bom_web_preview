@@ -13,6 +13,7 @@ import { openWeaponForge } from "./editor/WeaponForge";
 import { customWeaponEffects } from "./sim/tribe/CustomWeaponEffects";
 import { openSaveSlotsModal } from "./ui/SaveSlotsModal";
 import { villagerJobs } from "./sim/tribe/VillagerJobs";
+import { resourceRegen } from "./sim/tribe/ResourceRegen";
 
 /**
  * The start-up picture and the start menus (round 4, user 2026-10-22; design: canvas artboard
@@ -188,6 +189,7 @@ export function attachStartMenu(
     weatherEffects.reset();
     customWeaponEffects.reset();
     villagerJobs.reset();
+    resourceRegen.reset();
     history.length = 0;
     pending = { custom, resume, difficulty, map };
     loadingStart = performance.now();

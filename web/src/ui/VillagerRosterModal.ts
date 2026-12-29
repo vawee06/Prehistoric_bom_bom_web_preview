@@ -56,7 +56,13 @@ export function openVillagerRosterModal(
     const g = rt.game;
     g.cameraColumn = Math.max(0, Math.min(g.mapWidth - g.viewColumns, vx - Math.floor(g.viewColumns / 2)));
     g.cameraRow = Math.max(0, Math.min(g.mapHeight - g.viewRows, vy - Math.floor(g.viewRows / 2)));
+    g.selectedId = id;
+    g.kByte = id;
+    g.selectionGroup = -1;
+    g.barMode = 1;
+    g.selectionFlags[4] = true;
     g.AFlag = true;
+    rt.runSelectionFlagsRefresh(true, false, false, false);
     close();
   };
 
@@ -175,6 +181,12 @@ export function openVillagerRosterModal(
       for (const v of filtered) {
         const card = document.createElement("div");
         card.className = "vr-card";
+        card.style.cursor = "pointer";
+        card.title = `Click to jump to & select ${v.name}`;
+        card.addEventListener("click", (ev) => {
+          if (ev.target instanceof Element && ev.target.closest("select, button")) return;
+          focusVillager(v.id);
+        });
 
         const top = document.createElement("div");
         top.className = "vr-card-top";

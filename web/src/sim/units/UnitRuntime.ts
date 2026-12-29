@@ -5,6 +5,7 @@ import { LegacySubsystemArrays } from "../../core/LegacySubsystemArrays";
 import { legacyEntityPartition } from "../world/LegacyEntityPartition";
 import { LegacyPackedSpriteRenderer } from "../../render/LegacyPackedSpriteRenderer";
 import { stepLegacyEffectSlotScan, enqueueLegacyEffectSlot } from "../../render/LegacyEffectSlotScan";
+import { customWeaponEffects } from "../tribe/CustomWeaponEffects";
 import { stepLegacyEntityAction, type LegacyEntityActionState } from "../../render/LegacyEntityAction";
 import { selectLegacyAuxiliaryCandidates } from "../world/LegacyAuxiliaryQueue";
 import { stepLegacyEntityIUpdate } from "./LegacyEntityIUpdate";
@@ -940,6 +941,7 @@ export function entityStrikeGate(rt: LegacyRuntimeState,
     // Phase 3 alerts: a blow from the enemy or an animal (p3 1 / 2) on one of our units (id 1..50)
     // or on a building.
     onHitLanded: (kind, target, hx, hy) => {
+      customWeaponEffects.onStrike(rt, v, kind, target, hx, hy);
       if (p3 !== 0 && ((kind === 1 && target <= 50) || kind === 2)) rt.onTribeAttacked?.(hx, hy);
     },
   }, p1, p2, p3, p4, p5, p6, p7, p8);

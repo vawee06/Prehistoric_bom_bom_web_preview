@@ -815,57 +815,38 @@ button.notice:not(.leaving) {
 /* Round 3 (2026-10-20): the HD top bar, its counters, the stone-plate game menu (Hud.ts). */
 .hud-bar {
   position: absolute;
-  z-index: 7;
+  z-index: 9;
   top: 0;
-  left: 0;
-  right: 0;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: fit-content;
+  max-width: calc(100vw - 82px);
   height: 24px;
   box-sizing: border-box;
-  padding: 1px 40px 0 5px;
+  padding: 1px 12px 2px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 0 0 10px 10px;
+  background: linear-gradient(180deg, #6e4e2e 0%, #4a331d 100%);
+  border: 1.5px solid #2b1a0b;
+  border-top: 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
 
-/* Stretch only the unbroken upper half of the original strip into the inset. */
-.hud-bar::before {
-  content: "";
-  position: absolute;
-  inset: calc(-1 * var(--safe-top)) 0 auto;
-  height: calc(var(--safe-top) + 12px);
-  background: url("/hd/ui/bar-bg.webp") center top / 100% 200% no-repeat;
-  pointer-events: none;
+.hud-bar::before,
+.hud-bar-bg,
+.hud-bar-deco {
+  display: none;
 }
 
 .hud-bar[hidden],
 .hud-menu[hidden],
 .hud-menu-shade[hidden] {
   display: none;
-}
-
-.hud-bar-bg {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
-}
-
-.hud-bar-deco {
-  position: absolute;
-  top: calc(-4px - var(--safe-top));
-  width: 56px;
-}
-
-.hud-bar-deco.left {
-  left: 0;
-}
-
-.hud-bar-deco.right {
-  right: 0;
-  width: 54px;
 }
 
 .hud-count {
@@ -888,11 +869,11 @@ button.notice:not(.leaving) {
 
 .hud-count span {
   display: flex;
-  min-width: 28px;
+  min-width: 0;
 }
 
 .hud-count.people span {
-  min-width: 44px;
+  min-width: 0;
 }
 
 .hud-count span img {
@@ -900,18 +881,16 @@ button.notice:not(.leaving) {
   margin-right: -1px;
 }
 
-/* Budget room for 99/99 and four 3-digit counters to the left of pause. */
+/* Narrow phones: keep all 5 counters centered and snug inside the top hood. */
 @media (max-width: 400px) {
   .hud-bar {
-    padding-inline: 4px 38px;
-    display: grid;
-    grid-template-columns: 1.45fr repeat(4, 1fr);
-    column-gap: 2px;
+    gap: 6px;
+    padding-inline: 8px;
+    max-width: calc(100vw - 50px);
   }
   .hud-count { gap: 1px; }
   .hud-count > img { width: 13px; height: 13px; }
   .hud-count.people > img { height: 15px; }
-  .hud-count span, .hud-count.people span { min-width: 0; }
   .hud-count span img { height: 10.5px; }
 }
 
@@ -4266,7 +4245,7 @@ button.notice:not(.leaving) {
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 6;
+  z-index: 8;
   pointer-events: none;
 }
 .hud-villager {

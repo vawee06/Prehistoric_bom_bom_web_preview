@@ -11,6 +11,7 @@ import type { WideScreen } from "../WideScreen";
 import { UNIT_HP, UNIT_OFFSET_X, UNIT_OFFSET_Y, UNIT_X, UNIT_Y } from "../core/DenseLayout";
 import { EFFECT_META } from "../editor/CustomWeapon";
 import { customWeaponEffects } from "../sim/tribe/CustomWeaponEffects";
+import { resourceRegen } from "../sim/tribe/ResourceRegen";
 
 const BURST_LIFETIME_MS = 650;
 const ICON_EMOJI: Record<string, string> = {
@@ -69,6 +70,25 @@ export function attachWeaponFxLayer(host: HTMLElement): { draw(rt: LegacyRuntime
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+
+    // 0. Depleted resource nodes cooling down / regenerating
+    for (const node of resourceRegen.getCoolingNodes()) {
+      const p = screen.tileToCss(node.x + 0.5, node.y + 0.5);
+      if (p.x < -30 || p.x > width + 30 || p.y < -30 || p.y > height + 30) continue;
+      const secs = Math.max(1, Math.ceil((node.readyAtTick - tick) / 8));
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y + 2, 10, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(24, 34, 24, 0.58)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(134, 239, 172, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = "#dcfce7";
+      ctx.font = "bold 9px system-ui, sans-serif";
+      ctx.fillText(`⏳${secs}s`, p.x, p.y + 2);
+      ctx.restore();
+    }
 
     // 1. Dropped weapons on the ground
     for (const drop of customWeaponEffects.droppedWeapons) {

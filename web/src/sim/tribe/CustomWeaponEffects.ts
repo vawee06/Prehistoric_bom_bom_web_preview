@@ -137,6 +137,48 @@ class CustomWeaponEffectsController {
     if (this.bursts.length > 60) this.bursts.shift();
   }
 
+  /**
+   * Direct combat hook called from UnitRuntime.entityStrikeGate's onHitLanded.
+   * Fires for ALL targets (units, animals, buildings) so every ranged throw
+   * spawns a visible target-tracking projectile straight to the impact point.
+   */
+  onStrike(rt: LegacyRuntimeState, attackerId: number, targetKind: number, targetId: number, hx: number, hy: number): void {
+    if (rt.game.loopMode !== 1 || !rt.activeMap) return;
+    if (attackerId <= 0 || attackerId > 100) return;
+    const e = rt.denseState;
+    const ax = e[UNIT_X + attackerId] ?? 0;
+    const ay = e[UNIT_Y + attackerId] ?? 0;
+    const fromCol = ax + (e[UNIT_OFFSET_X + attackerId] ?? 0) / 22;
+    const fromRow = ay + (e[UNIT_OFFSET_Y + attackerId] ?? 0) / 16;
+
+    const held = e[UNIT_HELD_ITEM + attackerId] ?? 9;
+    const weapon = this.unitWeapon.get(attackerId) ?? null;
+    const dist = Math.hypot(hx - ax, hy - ay);
+    const isRanged = weapon?.slot === "ranged" || held === 1 || held === 2 || held === 5 || dist > 1.25;
+    if (!isRanged) return;
+
+    const customOn = rt.customWeaponsEnabled !== false;
+    const firstFx = customOn && weapon && weapon.effects.length > 0
+      ? EFFECT_META[weapon.effects[0]!.id]
+      : null;
+
+    this.projectiles.push({
+      id: this.nextProjId++,
+      fromCol,
+      fromRow,
+      // Only track live UNIT_HP coords for unit targets (targetKind === 1); animals/buildings use exact impact tile (hx, hy)
+      targetId: targetKind === 1 && targetId >= 1 && targetId <= 100 ? targetId : 0,
+      lastTargetCol: hx,
+      lastTargetRow: hy,
+      icon: held === 1 ? "🪨" : "🔱",
+      fxEmoji: firstFx ? firstFx.emoji : "",
+      fxColor: firstFx ? firstFx.color : "#fde047",
+      createdAt: performance.now(),
+      durationMs: Math.max(150, Math.min(360, dist * 55)),
+    });
+    if (this.projectiles.length > 48) this.projectiles.shift();
+  }
+
   /** Equips a forged weapon onto a specific villager, applying its stat bonuses & on-hit effects immediately. */
   equipUnit(rt: LegacyRuntimeState, id: number, weapon: CustomWeapon): boolean {
     const e = rt.denseState;

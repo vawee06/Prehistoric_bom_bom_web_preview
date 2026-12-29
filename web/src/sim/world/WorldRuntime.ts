@@ -62,6 +62,7 @@ export function canPlaceFootprint(rt: LegacyRuntimeState, map: Int8Array[], x: n
     mapWidth: rt.game.mapWidth,
     mapHeight: rt.game.mapHeight,
     occupancyClass: (cellX, cellY) => rt.occupancyClass(cellX, cellY),
+    allowExplored: true,
   }, x, y, type, requireTerrainClass);
 }
 
