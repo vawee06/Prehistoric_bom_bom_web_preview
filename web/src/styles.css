@@ -830,17 +830,17 @@ button.notice:not(.leaving) {
 .hud-bar {
   position: relative;
   width: fit-content;
-  height: 22px;
+  height: 44px;
   box-sizing: border-box;
-  padding: 0 10px;
+  padding: 0 20px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border-radius: 6px;
+  gap: 16px;
+  border-radius: 10px;
   background: linear-gradient(180deg, #6e4e2e 0%, #4a331d 100%);
-  border: 1.5px solid #2b1a0b;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  border: 2px solid #2b1a0b;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
 
@@ -860,18 +860,18 @@ button.notice:not(.leaving) {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 2px;
-  height: 20px;
+  gap: 4px;
+  height: 40px;
 }
 
 .hud-count > img {
-  width: 15px;
-  height: 15px;
+  width: 30px;
+  height: 30px;
   object-fit: contain;
 }
 
 .hud-count.people > img {
-  height: 17px;
+  height: 34px;
 }
 
 .hud-count span {
@@ -884,21 +884,22 @@ button.notice:not(.leaving) {
 }
 
 .hud-count span img {
-  height: 12px;
+  height: 24px;
   margin-right: -1px;
 }
 
-/* Narrow phones: keep all 5 counters centered and snug inside the top hood. */
-@media (max-width: 400px) {
+/* Narrow phones: keep all 5 enlarged counters centered cleanly inside the top hood. */
+@media (max-width: 480px) {
   .hud-bar {
-    gap: 6px;
-    padding-inline: 8px;
-    max-width: calc(100vw - 50px);
+    height: 34px;
+    gap: 8px;
+    padding-inline: 10px;
+    max-width: calc(100vw - 48px);
   }
-  .hud-count { gap: 1px; }
-  .hud-count > img { width: 13px; height: 13px; }
-  .hud-count.people > img { height: 15px; }
-  .hud-count span img { height: 10.5px; }
+  .hud-count { gap: 2px; height: 30px; }
+  .hud-count > img { width: 20px; height: 20px; }
+  .hud-count.people > img { height: 23px; }
+  .hud-count span img { height: 16px; }
 }
 
 .hud .hud-menu-button,

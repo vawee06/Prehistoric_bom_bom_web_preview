@@ -156,6 +156,7 @@ export function attachTouchControls(
   const run = (next: Script) => { script = next; };
   // The last order a tap gave villagers (w 1): a second tap near it soon after makes it a run.
   let lastOrder: { tx: number; ty: number; at: number } | null = null;
+  let lastPlaceTap: { tx: number; ty: number; at: number } | null = null;
   // Capture keeps the moves and the lift coming to the element that saw the press. It throws for
   // a pointer the browser no longer tracks, which must not cost the key press.
   const capture = (element: Element, id: number) => { try { element.setPointerCapture(id); } catch { /* no capture */ } };
@@ -194,7 +195,17 @@ export function attachTouchControls(
     const tx = Math.max(0, Math.min(game.mapWidth - 1, rawX));
     const ty = Math.max(0, Math.min(rowLimit() - 1, rawY));
     if (game.barMode === 3) {
-      if (map.placing) movePreview(tx, ty);
+      if (map.placing) {
+        const now = performance.now();
+        if (lastPlaceTap && now - lastPlaceTap.at <= DOUBLE_TAP_MS && Math.max(Math.abs(tx - lastPlaceTap.tx), Math.abs(ty - lastPlaceTap.ty)) <= 1) {
+          lastPlaceTap = null;
+          movePreview(tx, ty);
+          controls.place();
+        } else {
+          lastPlaceTap = { tx, ty, at: now };
+          movePreview(tx, ty);
+        }
+      }
       return;
     }
 
@@ -748,6 +759,12 @@ export function attachTouchControls(
       screen.zoomAt(1 / 1.18, rect.width / 2, rect.height / 2);
       follow = true;
       followView();
+    } else if (code === "Enter" || code === "NumpadEnter") {
+      if (game.barMode === 3 && map.placing) {
+        event.preventDefault();
+        lastPlaceTap = null;
+        controls.place();
+      }
     } else if (code === "Escape") {
       event.preventDefault();
       if (game.barMode === 3) {
