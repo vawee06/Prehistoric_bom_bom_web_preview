@@ -30,31 +30,40 @@ export class TouchMap {
     const rt = this.rt, g = rt.game;
     if (g.barMode !== 1) return;
     const cell = rt.gridC[y]?.[x] ?? 0;
-    if (cell > 0 && cell <= 50) return;
+    const isGuest = rt.multiplayerActive && rt.multiplayerTeam === 1;
+    const minId = isGuest ? 51 : 1;
+    const maxId = isGuest ? 100 : 50;
+    if (cell >= minId && cell <= maxId) return;
     g.pendingP = false;
     g.nInt = 0;
     g.animStep = 0;
     // Mark selected unit(s) as manually interrupted so Auto-AI lets the player take control.
     const interrupted: number[] = [];
-    if (g.selectedId > 0) interrupted.push(g.selectedId);
+    if (g.selectedId >= minId && g.selectedId <= maxId) interrupted.push(g.selectedId);
     const groupRow = rt.mainArrays.aByte[g.selectionGroup];
     if (groupRow) {
       for (let i = 0; i < groupRow.length; i += 1) {
         const uid = groupRow[i] ?? 0;
-        if (uid > 0 && uid <= 50) interrupted.push(uid);
+        if (uid >= minId && uid <= maxId && !interrupted.includes(uid)) interrupted.push(uid);
       }
     }
     if (interrupted.length > 0) {
       autoAi.interruptUnits(rt, interrupted);
       rt.sendMultiplayerOrder?.(interrupted, cell, x, y, run);
     }
-    const work = orderGroupWork(rt, cell, x, y, run);
-    if (!work) rt.stepLegacyE(cell, { x, y, run });
-    const icon = cell === -124 ? 44 : cell === -125 ? 45
-      : cell <= -61 && cell >= -110 ? (rt.denseState[RES_KIND - (cell + 61)] === 7 ? 46 : 43)
-      : cell < 0 && cell >= -30 && rt.denseState[BLD_KIND - cell] !== 10 ? 41
-      : cell >= 101 && cell <= 122 ? 43 : 35;
-    this.feedback = rt.occupancyClass(x, y) === 2 ? null : { tx: x, ty: y, icon, at: performance.now(), work };
+    if (isGuest) {
+      for (const id of interrupted) rt.stepLegacyA2(id, cell, { x, y, run });
+    } else {
+      const work = orderGroupWork(rt, cell, x, y, run);
+      if (!work) rt.stepLegacyE(cell, { x, y, run });
+      const icon = cell === -124 ? 44 : cell === -125 ? 45
+        : cell <= -61 && cell >= -110 ? (rt.denseState[RES_KIND - (cell + 61)] === 7 ? 46 : 43)
+        : cell < 0 && cell >= -30 && rt.denseState[BLD_KIND - cell] !== 10 ? 41
+        : cell >= 101 && cell <= 122 ? 43 : 35;
+      this.feedback = rt.occupancyClass(x, y) === 2 ? null : { tx: x, ty: y, icon, at: performance.now(), work };
+      return;
+    }
+    this.feedback = rt.occupancyClass(x, y) === 2 ? null : { tx: x, ty: y, icon: 35, at: performance.now(), work: null };
   }
 
   /** Weapons and spells aimed at people share bar 3, but have no draggable map tile. */

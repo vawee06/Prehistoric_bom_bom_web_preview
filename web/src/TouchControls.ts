@@ -296,10 +296,12 @@ export function attachTouchControls(
     const py = game.cameraRow * TILE_H + y - mapTop();
     let best: { id: number; tx: number; ty: number } | null = null;
     let bestDistance = Infinity;
+    const minId = runtime.multiplayerActive && runtime.multiplayerTeam === 1 ? 51 : 1;
+    const maxId = runtime.multiplayerActive && runtime.multiplayerTeam === 1 ? 100 : 50;
     for (let dy = -1; dy <= 1; dy += 1) {
       for (let dx = -1; dx <= 1; dx += 1) {
         const id = unitAt(tx + dx, ty + dy);
-        if (id < 1 || id > 50) continue;
+        if (id < minId || id > maxId) continue;
         const cx = (tx + dx) * TILE_W + TILE_W / 2 + (runtime.denseState[UNIT_OFFSET_X + id] ?? 0);
         const cy = (ty + dy) * TILE_H + TILE_H / 2 + (runtime.denseState[UNIT_OFFSET_Y + id] ?? 0);
         if (Math.abs(px - cx) > 16 || Math.abs(py - cy) > 18) continue;

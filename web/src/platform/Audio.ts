@@ -135,54 +135,189 @@ export function parseStandardMidi(bytes: Uint8Array): ParsedMidi {
   return { format, division, durationSeconds: elapsed, notes };
 }
 
-/** Browser player for a selected original `/sa` MIDI slice. */
+let sharedAudioContext: AudioContext | undefined;
+let sharedMasterGain: GainNode | undefined;
+
+function getSharedAudio(): { context: AudioContext; master: GainNode } | null {
+  if (typeof window === "undefined") return null;
+  const AudioContextCtor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextCtor) return null;
+  if (!sharedAudioContext || sharedAudioContext.state === "closed") {
+    try {
+      sharedAudioContext = new AudioContextCtor();
+      const compressor = sharedAudioContext.createDynamicsCompressor();
+      compressor.threshold.value = -14;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 4;
+      compressor.attack.value = 0.005;
+      compressor.release.value = 0.15;
+      sharedMasterGain = sharedAudioContext.createGain();
+      sharedMasterGain.gain.value = 0.85;
+      sharedMasterGain.connect(compressor);
+      compressor.connect(sharedAudioContext.destination);
+    } catch {
+      return null;
+    }
+  }
+  if (!sharedMasterGain) return null;
+  return { context: sharedAudioContext, master: sharedMasterGain };
+}
+
+/** Browser player for a selected original `/sa` MIDI slice with gapless infinite looping. */
 export class OriginalMidiPlayer {
   private context?: AudioContext;
-  private oscillators: OscillatorNode[] = [];
+  private master?: GainNode;
+  private sequence?: ParsedMidi;
+  private activeNodes = new Set<OscillatorNode>();
+  private timer = 0;
+  private playing = false;
+  private loopStart = 0;
+  private scheduledUntil = 0;
+
+  private static readonly LOOKAHEAD_S = 0.6;
+  private static readonly TICK_MS = 100;
 
   constructor(readonly resource: MidiResource, readonly contentType: string, readonly trackIndex = 0) {}
 
-  // A saved "music on" can reach the player before the browser permits playback.
-  private readonly resumeOnTap = async () => {
+  // A saved "music on" can reach the player before the browser permits playback,
+  // or the browser may suspend audio after a long idle / background tab.
+  private readonly resumeAudio = async () => {
     const context = this.context;
     if (!context) return;
     if (context.state === "suspended") {
-      try { await context.resume(); } catch { return; } // Retry on the next gesture.
+      try {
+        await context.resume();
+      } catch {
+        return; // Retry on the next gesture.
+      }
     }
-    window.removeEventListener("click", this.resumeOnTap);
+    if (this.playing && this.context) {
+      // Re-anchor scheduling if the clock jumped while suspended.
+      const now = this.context.currentTime;
+      if (this.scheduledUntil < now - 0.1 || this.scheduledUntil > now + 2) {
+        this.loopStart = now + 0.04;
+        this.scheduledUntil = 0;
+      }
+    }
+    if (context.state === "running") this.detachResumeListeners();
   };
 
-  start(): void {
-    if (this.contentType !== "audio/midi" || typeof window === "undefined") return;
-    const AudioContextCtor = window.AudioContext;
-    if (!AudioContextCtor) return;
-    // Opening an audio device can fail even when the browser exposes Web Audio.
-    // Keep the preference and let the next explicit playback request retry.
-    try { this.context ??= new AudioContextCtor(); } catch { return; }
-    if (this.context.state === "suspended") window.addEventListener("click", this.resumeOnTap);
-    const slice = this.resource.bytes.slice(
-      this.resource.offsets[this.trackIndex] ?? 0,
-      (this.resource.offsets[this.trackIndex + 1] ?? this.resource.bytes.length),
-    );
-    const sequence = parseStandardMidi(slice);
-    const start = this.context.currentTime + 0.02;
-    for (const note of sequence.notes) {
-      const oscillator = this.context.createOscillator();
-      const gain = this.context.createGain();
-      oscillator.type = "triangle";
-      oscillator.frequency.value = 440 * 2 ** ((note.note - 69) / 12);
-      gain.gain.setValueAtTime(Math.min(0.16, note.velocity / 1270), start + note.startSeconds);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.startSeconds + Math.max(0.01, note.durationSeconds));
-      oscillator.connect(gain).connect(this.context.destination);
-      oscillator.start(start + note.startSeconds);
-      oscillator.stop(start + note.startSeconds + Math.max(0.01, note.durationSeconds));
-      this.oscillators.push(oscillator);
+  private readonly onVisibility = () => {
+    if (!document.hidden && this.playing && this.context?.state === "suspended") {
+      void this.resumeAudio();
+    }
+  };
+
+  private attachResumeListeners(): void {
+    if (typeof window === "undefined") return;
+    window.addEventListener("click", this.resumeAudio, { passive: true });
+    window.addEventListener("pointerdown", this.resumeAudio, { passive: true });
+    window.addEventListener("keydown", this.resumeAudio, { passive: true });
+    document.addEventListener("visibilitychange", this.onVisibility);
+  }
+
+  private detachResumeListeners(): void {
+    if (typeof window === "undefined") return;
+    window.removeEventListener("click", this.resumeAudio);
+    window.removeEventListener("pointerdown", this.resumeAudio);
+    window.removeEventListener("keydown", this.resumeAudio);
+    document.removeEventListener("visibilitychange", this.onVisibility);
+  }
+
+  private scheduleWindow(): void {
+    const context = this.context;
+    const master = this.master;
+    const sequence = this.sequence;
+    if (!this.playing || !context || !master || !sequence || sequence.notes.length === 0) return;
+    if (context.state !== "running") return;
+
+    const duration = Math.max(0.5, sequence.durationSeconds);
+    const now = context.currentTime;
+    // Recover cleanly if the tab was throttled or device slept.
+    if (this.loopStart + this.scheduledUntil < now - 0.25) {
+      this.loopStart = now + 0.04;
+      this.scheduledUntil = 0;
+    }
+
+    const horizon = now - this.loopStart + OriginalMidiPlayer.LOOKAHEAD_S;
+    while (this.scheduledUntil < horizon) {
+      const windowStart = this.scheduledUntil;
+      const windowEnd = Math.min(horizon, windowStart + OriginalMidiPlayer.LOOKAHEAD_S);
+      const startLoop = Math.floor(windowStart / duration);
+      const endLoop = Math.floor(windowEnd / duration);
+
+      for (let loop = startLoop; loop <= endLoop; loop += 1) {
+        const loopOffset = loop * duration;
+        for (const note of sequence.notes) {
+          const absNoteTime = loopOffset + note.startSeconds;
+          if (absNoteTime < windowStart || absNoteTime >= windowEnd) continue;
+          const when = this.loopStart + absNoteTime;
+          if (when < now - 0.05) continue;
+          const dur = Math.max(0.02, Math.min(4, note.durationSeconds));
+
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+          oscillator.type = "triangle";
+          oscillator.frequency.value = 440 * 2 ** ((note.note - 69) / 12);
+          const peak = Math.min(0.14, Math.max(0.01, note.velocity / 1270));
+          gain.gain.setValueAtTime(0.0001, when);
+          gain.gain.linearRampToValueAtTime(peak, when + Math.min(0.012, dur * 0.25));
+          gain.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+          oscillator.connect(gain);
+          gain.connect(master);
+
+          this.activeNodes.add(oscillator);
+          oscillator.onended = () => {
+            this.activeNodes.delete(oscillator);
+            try { oscillator.disconnect(); } catch { /* ignore */ }
+            try { gain.disconnect(); } catch { /* ignore */ }
+          };
+          oscillator.start(when);
+          oscillator.stop(when + dur + 0.01);
+        }
+      }
+      this.scheduledUntil = windowEnd;
     }
   }
 
+  start(): void {
+    if (this.contentType !== "audio/midi" || typeof window === "undefined") return;
+    this.stop();
+    const audio = getSharedAudio();
+    if (!audio) return;
+    this.context = audio.context;
+    this.master = audio.master;
+    try {
+      const slice = this.resource.bytes.slice(
+        this.resource.offsets[this.trackIndex] ?? 0,
+        this.resource.offsets[this.trackIndex + 1] ?? this.resource.bytes.length,
+      );
+      this.sequence = parseStandardMidi(slice);
+    } catch {
+      return;
+    }
+    this.playing = true;
+    this.loopStart = this.context.currentTime + 0.04;
+    this.scheduledUntil = 0;
+    this.attachResumeListeners();
+    if (this.context.state === "suspended") {
+      void this.context.resume().catch(() => { /* wait for user gesture */ });
+    }
+    this.scheduleWindow();
+    this.timer = window.setInterval(() => this.scheduleWindow(), OriginalMidiPlayer.TICK_MS);
+  }
+
   stop(): void {
-    if (typeof window !== "undefined") window.removeEventListener("click", this.resumeOnTap);
-    for (const oscillator of this.oscillators) oscillator.stop();
-    this.oscillators = [];
+    this.playing = false;
+    if (this.timer) {
+      window.clearInterval(this.timer);
+      this.timer = 0;
+    }
+    this.detachResumeListeners();
+    for (const oscillator of this.activeNodes) {
+      try { oscillator.stop(); } catch { /* already stopped */ }
+      try { oscillator.disconnect(); } catch { /* ignore */ }
+    }
+    this.activeNodes.clear();
   }
 }

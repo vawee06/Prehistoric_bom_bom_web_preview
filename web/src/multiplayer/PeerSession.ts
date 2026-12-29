@@ -70,7 +70,11 @@ export class PeerSession {
   private pc: RTCPeerConnection | null = null;
   private channel: RTCDataChannel | null = null;
 
-  constructor(private readonly events: PeerSessionEvents) {}
+  constructor(private events: PeerSessionEvents) {}
+
+  setMessageHandler(onMessage: (msg: MultiplayerMessage) => void): void {
+    this.events = { ...this.events, onMessage };
+  }
 
   private setState(next: ConnectionState, detail?: string): void {
     this.state = next;

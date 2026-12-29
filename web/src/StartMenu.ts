@@ -168,6 +168,7 @@ export function attachStartMenu(
   let closeEditor: (() => void) | null = null;
   let closeLobby: (() => void) | null = null;
   let activePeer: PeerSession | null = null;
+  let pendingGuestFocus = false;
   const start = (resume: boolean, map = 0, keepCustom = false, isMultiplayer = false) => {
     if (!keepCustom && !resume) runtime.customMap = null;
     if (!isMultiplayer) {
@@ -296,6 +297,31 @@ export function attachStartMenu(
             runtime.multiplayerActive = true;
             runtime.multiplayerTeam = team;
             runtime.fogDisabled = false;
+            pendingGuestFocus = team === 1;
+            const remoteTeam: 0 | 1 = team === 0 ? 1 : 0;
+            const remoteMinId = remoteTeam === 0 ? 1 : 51;
+            const remoteMaxId = remoteTeam === 0 ? 50 : 100;
+            session.setMessageHandler((msg) => {
+              if (msg.type === "order") {
+                for (const id of msg.unitIds) {
+                  if (id >= remoteMinId && id <= remoteMaxId) {
+                    runtime.stepLegacyA2(id, msg.cell, { x: msg.x, y: msg.y, run: msg.run });
+                  }
+                }
+              } else if (msg.type === "build") {
+                runtime.placeEntity(
+                  runtime.gridC,
+                  remoteTeam,
+                  msg.kind,
+                  msg.x,
+                  msg.y,
+                  1,
+                  false,
+                  -1,
+                  runtime.buildingPlacementOptions(),
+                );
+              }
+            });
             runtime.sendMultiplayerOrder = (unitIds, cell, x, y, run) => {
               session.send({ type: "order", unitIds, cell, x, y, run });
             };
@@ -387,7 +413,22 @@ export function attachStartMenu(
   function update(): void {
     const mainMenu = game.loopMode !== 1 && game.screen === 0 && !screen.frozen;
     if (page === "loading") {
-      if (!pending && (game.loopMode === 1 || game.screen === 18)) show(null);
+      if (!pending && (game.loopMode === 1 || game.screen === 18)) {
+        if (pendingGuestFocus && game.loopMode === 1) {
+          pendingGuestFocus = false;
+          for (let b = 31; b <= 60; b += 1) {
+            const bx = runtime.denseState[8383 + b] ?? 0;
+            const by = runtime.denseState[8444 + b] ?? 0;
+            if (bx > 0 || by > 0) {
+              game.cameraColumn = Math.max(0, Math.min(game.mapWidth - game.viewColumns, bx - Math.floor(game.viewColumns / 2)));
+              game.cameraRow = Math.max(0, Math.min(game.mapHeight - game.viewRows, by - Math.floor(game.viewRows / 2)));
+              game.AFlag = true;
+              break;
+            }
+          }
+        }
+        show(null);
+      }
       return;
     }
     if (page === null) {

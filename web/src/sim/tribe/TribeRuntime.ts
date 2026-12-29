@@ -2238,6 +2238,7 @@ export function subsystemTeamOneAiMuster(rt: LegacyRuntimeState): void {
   };
 
   const onAs = () => {
+    if (rt.multiplayerActive) return;
     const result = stepLegacySubsystemAs(
       {
         state: rt.denseState,
