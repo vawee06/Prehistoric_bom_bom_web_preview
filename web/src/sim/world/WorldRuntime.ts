@@ -3,6 +3,7 @@ import { LegacyGameState } from "../../core/LegacyGameState";
 import { stepLegacyClassCReset } from "../../platform/LegacyResourceTables";
 import { runLegacySpatialPass, type LegacySpatialPassInput } from "./LegacyBSpatialPass";
 import { type LegacyRawMap } from "./LegacyMapRleDecoder";
+import { CUSTOM_MAP_HOST_MISSION } from "../../editor/CustomMap";
 import { applyLegacyMapNeighborPass, buildLegacyMapOverlay, type LegacyMapOverlay } from "../../render/LegacyMapOverlay";
 import { projectLegacyMapGrids } from "../../render/LegacyMapGridProjection";
 import { allocateLegacySpecialTile, type LegacySpecialTile } from "./LegacySpecialTileAllocator";
@@ -923,16 +924,29 @@ const ADDED_BERRIES: Record<number, readonly (readonly [number, number, number])
 
 /** Raw tiles plus the first f.aN() overlay pass, ready for later consumers. */
 export function decodeMap(rt: LegacyRuntimeState, mapIndex: number, onSpecialTile?: (type: number, x: number, y: number, parameter: number) => void): LegacyRawMap & LegacyMapOverlay {
-  const raw = applyLegacyTerrainAdjustment(rt.decodeRawMap(mapIndex), (mask, divisor) =>
-    rt.randomRemainder(mask, divisor),
-  );
+  const isCustomMap = Boolean(rt.customMap && mapIndex === CUSTOM_MAP_HOST_MISSION);
+  const raw: LegacyRawMap = isCustomMap && rt.customMap
+    ? {
+        width: rt.customMap.width,
+        height: rt.customMap.height,
+        logicalWidth: rt.customMap.width,
+        logicalHeight: rt.customMap.height,
+        tiles: Uint8Array.from(rt.customMap.tiles),
+        streamSection: -1,
+        bytesConsumed: 0,
+      }
+    : applyLegacyTerrainAdjustment(rt.decodeRawMap(mapIndex), (mask, divisor) =>
+        rt.randomRemainder(mask, divisor),
+      );
   // f.aN() derives the active map dimensions before writing the map grid;
   // keep the same dimensions live for f.c/f.d consumers and footprint gates.
   // f.c:S (#254) / f.d:S (#266) -- the LOGICAL dimensions, which for q === 0
   // and q === 5 differ from the decode stride. See LegacyRawMap's docblock.
   rt.game.mapWidth = raw.logicalWidth;
   rt.game.mapHeight = raw.logicalHeight;
-  for (const [x, y, kind] of ADDED_BERRIES[rt.game.mission] ?? []) raw.tiles[y * raw.width + x] = 174 + kind;
+  if (!isCustomMap) {
+    for (const [x, y, kind] of ADDED_BERRIES[rt.game.mission] ?? []) raw.tiles[y * raw.width + x] = 174 + kind;
+  }
   if (!rt.packedData) throw new Error("/pd0 data has not been attached to runtime state");
   const specialTiles: LegacySpecialTile[] = [];
   const overlay = buildLegacyMapOverlay({

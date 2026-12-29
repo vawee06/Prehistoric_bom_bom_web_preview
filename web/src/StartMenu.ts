@@ -5,6 +5,7 @@ import { savedMusic, toggleOption } from "./Settings";
 import { loadHelp } from "./HelpCard";
 import { hdArt } from "./render/HdArt";
 import type { WideScreen } from "./WideScreen";
+import { openMapEditor } from "./editor/MapEditor";
 
 /**
  * The start-up picture and the start menus (round 4, user 2026-10-22; design: canvas artboard
@@ -162,7 +163,9 @@ export function attachStartMenu(
     custom = isCustom;
     go(hasSave() ? "mode" : "difficulty");
   };
-  const start = (resume: boolean, map = 0) => {
+  let closeEditor: (() => void) | null = null;
+  const start = (resume: boolean, map = 0, keepCustom = false) => {
+    if (!keepCustom && !resume) runtime.customMap = null;
     history.length = 0;
     pending = { custom, resume, difficulty, map };
     loadingStart = performance.now();
@@ -287,6 +290,26 @@ export function attachStartMenu(
       const list = document.createElement("div");
       list.className = "start-maps";
       for (let i = 0; i < MAPS; i += 1) list.append(mapCard(i));
+      const createCard = button(
+        "start-map start-map-create",
+        "start.createMap",
+        `<span class="start-map-create-icon"><img src="hd/ui/squad-plus.webp" alt="" draggable="false"></span><span class="start-map-create-label">${ui("start.createMap") === "start.createMap" ? "Create map" : ui("start.createMap")}</span>`,
+        () => {
+          closeEditor?.();
+          closeEditor = openMapEditor(app, {
+            onPlay(created) {
+              closeEditor = null;
+              runtime.customMap = created;
+              custom = true;
+              start(false, 4, true);
+            },
+            onClose() {
+              closeEditor = null;
+            },
+          });
+        },
+      );
+      list.append(createCard);
       layer.append(list);
     } else if (next === "about") {
       layer.append(about());
@@ -338,5 +361,5 @@ export function attachStartMenu(
   }
 
   show("splash");
-  return { update, covers: () => page !== null };
+  return { update, covers: () => page !== null || closeEditor !== null };
 }

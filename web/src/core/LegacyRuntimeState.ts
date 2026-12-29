@@ -1,4 +1,5 @@
 import { hdArt } from "../render/HdArt";
+import { CUSTOM_MAP_HOST_MISSION, type CustomMapData } from "../editor/CustomMap";
 import type { AnchorValue } from "../platform/anchors";
 import type { DrawableImage } from "../platform/Image";
 import { stepLegacySubsystemEntityRevertIdle } from "../sim/tribe/LegacySubsystemEntityRevertIdle";
@@ -626,6 +627,8 @@ export class LegacyRuntimeState {
   /** Mutable b.b(III)/b.c(boolean) shared scratch state; field names remain raw. */
   readonly auxiliaryQueueState: LegacyAuxiliaryQueueState = { O: 0, N: 0, G: 0, eFlag: false, H: 0 };
   activeMap?: LegacyRenderableMap;
+  /** When set and mission === CUSTOM_MAP_HOST_MISSION, decodeMap and runAP use this user-created map. */
+  customMap: CustomMapData | null = null;
 
   // CORRECTED (2026-09-07): these are `f.b:[[B]`/`f.c:[[B]`, allocated by
   // `e.i()` (bytecode/e-javap.txt offset 22..45, two back-to-back
@@ -946,6 +949,45 @@ export class LegacyRuntimeState {
 
   /** f.aP() (#497): the q-selected placement table, with the live wiring. */
   runAP(placementCallbacks: Omit<LegacyAPPrefixInput, "state" | "packedBytes" | "packedOffsets" | "shortRows"> = {}): void {
+    const placeFive = placementCallbacks.onPlaceFive ?? ((team, type, x, y, flags, specialPlacement, existingId) => {
+      this.placeEntity(this.gridC, team, type, x, y, flags, specialPlacement, existingId, this.buildingPlacementOptions());
+    });
+    const createRecord = placementCallbacks.onCreateRecord ?? ((team, x, y, type, flags) => {
+      this.allocateRecord(this.gridC, team, x, y, type, flags, this.recordOptions());
+    });
+    const auxRecord = placementCallbacks.onAuxRecord ?? ((first, x, y, counterIndex) => {
+      this.allocateSubsystemRecord(this.gridC, first, x, y, counterIndex, {
+        randomRemainder: (mask, divisor) => this.randomRemainder(mask, divisor),
+        counters: this.game.subsystemT,
+        q: this.game.mission,
+      });
+    });
+
+    if (this.customMap && this.game.mission === CUSTOM_MAP_HOST_MISSION) {
+      const cmap = this.customMap;
+      for (const b of cmap.buildings) {
+        placeFive(b.team, b.type, b.x, b.y, b.level, true, -1);
+      }
+      for (const u of cmap.units) {
+        const first = (u.role << 1) | (u.team & 1);
+        const flags = (first >> 1) + ((first & 1) !== 0 ? this.game.difficulty : 0);
+        createRecord(u.team, u.x, u.y, u.age, flags);
+      }
+      for (const a of cmap.animals) {
+        auxRecord(1, a.x, a.y, a.kind);
+      }
+      this.mainArrays.aShort[0].fill(0);
+      this.mainArrays.aShort[1].fill(0);
+      for (let i = 0; i < 5; i += 1) {
+        this.mainArrays.aShort[0][i] = cmap.stock[i] ?? 0;
+        this.mainArrays.aShort[1][i] = cmap.enemyStock[i] ?? 0;
+      }
+      // Keep enemy AI resources topped up like built-in custom maps.
+      this.mainArrays.aShort[1][5] = 2000;
+      this.mainArrays.aShort[1][7] = 2000;
+      return;
+    }
+
     stepStateAPPrefix(this, {
       ...placementCallbacks,
       // Live: aP() writes aw itself (the old inline snapshot dropped it).
@@ -956,22 +998,12 @@ export class LegacyRuntimeState {
       onDenseWrite: placementCallbacks.onDenseWrite ?? ((index, value) => {
         if (index >= 0 && index < this.denseState.length) this.denseState[index] = value;
       }),
-      onPlaceFive: placementCallbacks.onPlaceFive ?? ((team, type, x, y, flags, specialPlacement, existingId) => {
-        this.placeEntity(this.gridC, team, type, x, y, flags, specialPlacement, existingId, this.buildingPlacementOptions());
-      }),
-      onCreateRecord: placementCallbacks.onCreateRecord ?? ((team, x, y, type, flags) => {
-        this.allocateRecord(this.gridC, team, x, y, type, flags, this.recordOptions());
-      }),
+      onPlaceFive: placeFive,
+      onCreateRecord: createRecord,
       // Offset 328 of aP() is `invokevirtual #540`, f's own b(IIII)V -- the 22-slot animal
       // record -- as b(1, row2, row3, row0). FIXED 2026-10-14 (oracle run 15, play20 frame
       // 62619, mission 4's 14 animals): this ran b.b(IIII), the mission-script step.
-      onAuxRecord: placementCallbacks.onAuxRecord ?? ((first, x, y, counterIndex) => {
-        this.allocateSubsystemRecord(this.gridC, first, x, y, counterIndex, {
-          randomRemainder: (mask, divisor) => this.randomRemainder(mask, divisor),
-          counters: this.game.subsystemT,
-          q: this.game.mission,
-        });
-      }),
+      onAuxRecord: auxRecord,
     });
   }
 
