@@ -24,6 +24,8 @@ import {
   UNIT_Y,
 } from "../core/DenseLayout";
 import { JOB_DEFS, villagerJobs, type VillagerJobId } from "../sim/tribe/VillagerJobs";
+import { customWeaponEffects } from "../sim/tribe/CustomWeaponEffects";
+import { EFFECT_META } from "../editor/CustomWeapon";
 
 export function openVillagerRosterModal(
   app: HTMLElement,
@@ -219,6 +221,10 @@ export function openVillagerRosterModal(
 
         const stats = document.createElement("div");
         stats.className = "vr-stats";
+        const eq = customWeaponEffects.getEquippedWeapon(v.id);
+        const eqHtml = eq
+          ? `<span class="vr-weapon-chip">${eq.slot === "ranged" ? "🔱" : "🏏"}${eq.effects.map((fx) => EFFECT_META[fx.id].emoji).join("")} ${eq.name}</span>`
+          : "";
         stats.innerHTML =
           `<span>😊 ${v.happy}</span>` +
           `<span>🍖 ${v.food}</span>` +
@@ -228,7 +234,8 @@ export function openVillagerRosterModal(
           `<span>🧭 ${v.scout}</span>` +
           `<span>🌾 ${v.gather}</span>` +
           `<span>🔨 ${v.build}</span>` +
-          `<span>✨ ${v.sorcery}</span>`;
+          `<span>✨ ${v.sorcery}</span>` +
+          eqHtml;
 
         card.append(top, hpBar, stats);
         list.append(card);

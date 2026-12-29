@@ -819,22 +819,21 @@ button.notice:not(.leaving) {
   top: 0;
   left: 0;
   right: 0;
-  height: 32px;
+  height: 24px;
   box-sizing: border-box;
-  padding: 2px 46px 0 6px;
+  padding: 1px 40px 0 5px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   pointer-events: none;
 }
 
-/* Stretch only the unbroken upper half of the original strip into the inset.
-   Overlap the full image by 2px to keep the lower edge sharp at every zoom. */
+/* Stretch only the unbroken upper half of the original strip into the inset. */
 .hud-bar::before {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--safe-top)) 0 auto;
-  height: calc(var(--safe-top) + 17px);
+  height: calc(var(--safe-top) + 12px);
   background: url("/hd/ui/bar-bg.webp") center top / 100% 200% no-repeat;
   pointer-events: none;
 }
@@ -848,14 +847,16 @@ button.notice:not(.leaving) {
 .hud-bar-bg {
   position: absolute;
   left: 0;
-  top: 15px;
+  top: 0;
   width: 100%;
+  height: 100%;
+  object-fit: fill;
 }
 
 .hud-bar-deco {
   position: absolute;
-  top: calc(-6px - var(--safe-top));
-  width: 86px;
+  top: calc(-4px - var(--safe-top));
+  width: 56px;
 }
 
 .hud-bar-deco.left {
@@ -864,7 +865,7 @@ button.notice:not(.leaving) {
 
 .hud-bar-deco.right {
   right: 0;
-  width: 83px;
+  width: 54px;
 }
 
 .hud-count {
@@ -872,46 +873,46 @@ button.notice:not(.leaving) {
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 28px;
+  height: 20px;
 }
 
 .hud-count > img {
-  width: 20px;
-  height: 20px;
+  width: 15px;
+  height: 15px;
   object-fit: contain;
 }
 
 .hud-count.people > img {
-  height: 24px;
+  height: 17px;
 }
 
 .hud-count span {
   display: flex;
-  min-width: 40px;
+  min-width: 28px;
 }
 
 .hud-count.people span {
-  min-width: 64px;
+  min-width: 44px;
 }
 
 .hud-count span img {
-  height: 16px;
+  height: 12px;
   margin-right: -1px;
 }
 
 /* Budget room for 99/99 and four 3-digit counters to the left of pause. */
 @media (max-width: 400px) {
   .hud-bar {
-    padding-inline: 5px 54px;
+    padding-inline: 4px 38px;
     display: grid;
     grid-template-columns: 1.45fr repeat(4, 1fr);
     column-gap: 2px;
   }
   .hud-count { gap: 1px; }
-  .hud-count > img { width: 5vw; height: 5vw; }
-  .hud-count.people > img { height: 6vw; }
+  .hud-count > img { width: 13px; height: 13px; }
+  .hud-count.people > img { height: 15px; }
   .hud-count span, .hud-count.people span { min-width: 0; }
-  .hud-count span img { height: 3.85vw; }
+  .hud-count span img { height: 10.5px; }
 }
 
 .hud .hud-menu-button,
@@ -925,9 +926,9 @@ button.notice:not(.leaving) {
 .hud .hud-menu-button {
   z-index: 9;
   top: 1px;
-  right: 6px;
-  width: 46px;
-  height: 46px;
+  right: 4px;
+  width: 34px;
+  height: 34px;
   filter: drop-shadow(1px 2px 1px #200f0599);
 }
 
@@ -2417,20 +2418,43 @@ button.notice:not(.leaving) {
   filter: brightness(0.85) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4));
 }
 
-/* The villager panel in the bottom sheet (Hud.ts, BUG-017; UI design "村民面板"): the portrait, then
-   three aligned columns of three rows -- gender + age / mood + resting / weapon + pouch; the three
-   bars; the skills two per row. Several villagers: a row of portraits with their weapons. */
+/* Compact lower-right square villager card when a single villager is selected. */
+.hud-sheet:has(.hud-villager:not([hidden])) {
+  left: auto;
+  right: 8px;
+  bottom: 8px;
+  width: 222px;
+  height: auto;
+  min-height: 158px;
+  border: 2.5px solid #3c220c;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f3e2be 0%, #dfc494 100%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 250, 235, 0.65);
+  padding: 6px 8px 8px;
+}
+.hud-sheet:has(.hud-villager:not([hidden])) .deco,
+.hud-sheet:has(.hud-villager:not([hidden])) .hud-sheet-bg {
+  display: none;
+}
+.hud-sheet:has(.hud-villager:not([hidden])) .hud-sheet-close {
+  top: -10px;
+  right: -10px;
+  width: 28px;
+  height: 28px;
+}
+
 .hud-villager {
-  position: absolute;
+  position: relative;
   left: 0;
-  top: 6px;
+  top: 0;
   width: 100%;
-  height: 96px;
+  height: auto;
   box-sizing: border-box;
-  padding: 0 14px;
+  padding: 0;
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
 }
 
 .hud-villager[hidden] {
@@ -2441,24 +2465,37 @@ button.notice:not(.leaving) {
   display: block;
 }
 
-.hud-villager .face {
-  flex: none;
-  width: 76px;
-  height: 76px;
+.hud-vhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
-/* The name above the columns (BUG-054). */
-.hud-vinfo {
+.hud-villager .face {
+  flex: none;
+  width: 52px;
+  height: 52px;
+}
+
+.hud-vmeta {
   flex: 1;
-  align-self: flex-end; /* clear of the vines along the sheet's top edge */
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
+.hud-vinfo {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
 .hud-name {
-  font: 800 15px/16px system-ui, sans-serif;
+  font: 800 13px/14px system-ui, sans-serif;
   color: #3c220c;
   white-space: nowrap;
   overflow: hidden;
@@ -2468,19 +2505,40 @@ button.notice:not(.leaving) {
 .hud-cols {
   min-width: 0;
   display: flex;
-  justify-content: space-between;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .hud-col {
   display: grid;
-  grid-template-rows: repeat(3, 24px);
+  grid-template-rows: repeat(3, 18px);
   align-items: center;
+  gap: 1px;
 }
 
 .hud-col.skills {
-  grid-template-columns: repeat(2, auto);
+  grid-template-columns: repeat(3, auto);
+  grid-template-rows: auto;
   column-gap: 6px;
+  row-gap: 2px;
+}
+
+.hud-weapon-cell {
+  position: relative;
+  padding: 1px 2px;
+  border-radius: 5px;
+}
+.hud-weapon-cell.has-fx {
+  background: rgba(245, 158, 11, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.7);
+}
+.wp-fx-badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  font-size: 11px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
 }
 
 .hud-row {
@@ -3392,9 +3450,9 @@ button.notice:not(.leaving) {
 /* ---- Compact upper dock: Auto-AI, Fog, Weather & Quick Tools ---- */
 .hud-ai-toggles {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 36px);
-  right: 6px;
-  left: 6px;
+  top: calc(env(safe-area-inset-top, 0px) + 27px);
+  right: 5px;
+  left: 5px;
   z-index: 12;
   display: flex;
   flex-wrap: wrap;
@@ -3404,17 +3462,17 @@ button.notice:not(.leaving) {
 }
 .hud-ai-btn {
   pointer-events: auto;
-  height: 22px;
-  padding: 0 6px;
+  height: 20px;
+  padding: 0 5px;
   border: 1.5px solid #2f1e0e;
-  border-radius: 6px;
+  border-radius: 5px;
   background: rgba(54, 38, 23, 0.88);
   color: #f0e1c4;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -4175,4 +4233,19 @@ button.notice:not(.leaving) {
   font-size: 11px;
   font-weight: 700;
   color: #f3e6cb;
+}
+.vr-weapon-chip {
+  padding: 1px 7px;
+  border: 1.5px solid #f59e0b;
+  border-radius: 999px;
+  background: rgba(180, 83, 9, 0.35);
+  color: #fef3c7;
+  font-weight: 800;
+}
+.hud-custom-weapon .cw-stock {
+  position: absolute;
+  left: 2px;
+  top: 1px;
+  display: flex;
+  pointer-events: none;
 }

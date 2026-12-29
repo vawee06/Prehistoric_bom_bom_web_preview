@@ -763,13 +763,18 @@ export function attachHud(
             btn.className = "hud-item hud-custom-weapon";
             const effIcons = w.effects.map((e) => EFFECT_META[e.id].emoji).join("");
             const iconFile = w.slot === "ranged" ? "spear" : "club";
+            const team: 0 | 1 = runtime.multiplayerActive ? runtime.multiplayerTeam : 0;
+            const stockIdx = w.slot === "ranged" ? 7 : 5;
+            const stock = runtime.mainArrays.aShort[team]?.[stockIdx] ?? 0;
             btn.setAttribute("aria-label", `Forge ${w.name}`);
-            btn.title = `${w.name} — click to push to Armoury & equip on villager`;
-            btn.innerHTML = `${img(iconFile)}<span class="cw-badge">${effIcons || "⚒"}</span><span class="cw-name">${w.name}</span>`;
+            btn.title = `${w.name} (${effIcons || "No effect"}) — click to forge & equip`;
+            btn.innerHTML = `${img(iconFile)}<span class="cw-badge">${effIcons || "⚒"}</span><span class="n cw-stock">${digits(String(stock))}</span><span class="cw-name">${w.name}</span>`;
             btn.addEventListener("click", (ev) => {
               ev.stopPropagation();
-              const team: 0 | 1 = runtime.multiplayerActive ? runtime.multiplayerTeam : 0;
               const res = customWeaponEffects.craftToArmoury(runtime, team, w);
+              const nextStock = runtime.mainArrays.aShort[team]?.[stockIdx] ?? 0;
+              const stockEl = btn.querySelector<HTMLElement>(".cw-stock");
+              if (stockEl) stockEl.innerHTML = digits(String(nextStock));
               const who = res.equippedId > 0 ? (runtime.unitNames[res.equippedId] || `Villager #${res.equippedId}`) : "Armoury stock";
               notify(`${w.name} ${effIcons} → ${who}`, iconFile);
             });
@@ -833,7 +838,8 @@ export function attachHud(
   let shownVillager = "";
   const drawVillager = (id: number, cells: typeof runtime.villagerPanelDraft) => {
     const e = runtime.denseState;
-    const key = `${id}:${runtime.unitNames[id]}:${cells.map((c) => `${c.asset}${c.text}@${c.x},${c.y}`).join(" ")}:${e[UNIT_HP + id]}:${e[UNIT_FOOD + id]}:${e[UNIT_ENERGY + id]}:${e[UNIT_CARRY_KIND + id]}:${e[UNIT_CARRY_AMOUNT + id]}:${e[2222 + id]}`;
+    const forgedWeapon = customWeaponEffects.getEquippedWeapon(id);
+    const key = `${id}:${runtime.unitNames[id]}:${cells.map((c) => `${c.asset}${c.text}@${c.x},${c.y}`).join(" ")}:${e[UNIT_HP + id]}:${e[UNIT_FOOD + id]}:${e[UNIT_ENERGY + id]}:${e[UNIT_CARRY_KIND + id]}:${e[UNIT_CARRY_AMOUNT + id]}:${e[2222 + id]}:${forgedWeapon?.id ?? ""}`;
     if (key === shownVillager) return;
     shownVillager = key;
     const textAt = (x: number, y: number) => cells.find((c) => c.asset < 0 && Math.abs(c.x - x) <= 3 && Math.abs(c.y - y) <= 3)?.text ?? "";
@@ -859,9 +865,13 @@ export function attachHud(
     const carried = e[UNIT_CARRY_AMOUNT + id] ?? 0;
     const maxHp = Math.max(1, e[UNIT_MAX_HP + id] ?? 1);
     const row = (...items: string[]) => `<span class="hud-row">${items.join("")}</span>`;
-    // The name on the first line beside the head, as in the original's unit panel (BUG-054).
-    villagerBox.innerHTML = `${portrait(id, -1, "face")}<span class="hud-vinfo"><span class="hud-name">${capitalise(runtime.unitNames[id] ?? "")}</span><span class="hud-cols">
-      <span class="hud-col">${row(cell(gender?.asset === 619 ? "male" : "female", age))}${row(cell(mood ? `mood-${MOOD_BASE + 6 - mood.asset}` : ""), rest ? cell("zzz", "", rest.asset === 577 ? "lit" : "faint") : "")}${row(cell(weapon ? PANEL_ICONS[weapon.asset - WEAPON_BASE] ?? "empty-hand" : "empty-hand"), cell(carried > 0 ? CARGO_ICONS[e[UNIT_CARRY_KIND + id] ?? 0] ?? "pouch" : "pouch", carried > 0 ? String(carried) : "", carried > 0 ? "" : "faint"))}</span>
+    const baseWeaponIcon = weapon ? PANEL_ICONS[weapon.asset - WEAPON_BASE] ?? "empty-hand" : (forgedWeapon ? (forgedWeapon.slot === "ranged" ? "spear" : "club") : "empty-hand");
+    const weaponFx = forgedWeapon ? forgedWeapon.effects.map((fx) => EFFECT_META[fx.id].emoji).join("") : "";
+    const weaponTitle = forgedWeapon ? `${forgedWeapon.name}${weaponFx ? ` (${weaponFx})` : ""}` : "";
+    const weaponCell = `<span class="hud-cell hud-weapon-cell${forgedWeapon ? " has-fx" : ""}"${weaponTitle ? ` title="${weaponTitle}"` : ""}>${cellImg(baseWeaponIcon)}${weaponFx ? `<span class="wp-fx-badge">${weaponFx}</span>` : ""}</span>`;
+    // Compact lower-right villager square card with portrait, name, weapon (+ effect badge), bars & skills.
+    villagerBox.innerHTML = `<span class="hud-vhead">${portrait(id, -1, "face")}<span class="hud-vmeta"><span class="hud-name">${capitalise(runtime.unitNames[id] ?? "")}</span>${row(cell(gender?.asset === 619 ? "male" : "female", age), cell(mood ? `mood-${MOOD_BASE + 6 - mood.asset}` : ""), rest ? cell("zzz", "", rest.asset === 577 ? "lit" : "faint") : "")}${row(weaponCell, cell(carried > 0 ? CARGO_ICONS[e[UNIT_CARRY_KIND + id] ?? 0] ?? "pouch" : "pouch", carried > 0 ? String(carried) : "", carried > 0 ? "" : "faint"))}</span></span>
+      <span class="hud-vinfo"><span class="hud-cols">
       <span class="hud-col bars">${statBar("heart", (e[UNIT_HP + id] ?? 0) / maxHp, String(e[UNIT_HP + id] ?? 0))}${statBar("hunger", (e[UNIT_FOOD + id] ?? 0) / 99)}${statBar("sleep", (e[UNIT_ENERGY + id] ?? 0) / 99)}</span>
       <span class="hud-col skills">${skills.join("")}</span></span></span>`;
   };
