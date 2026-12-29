@@ -11,6 +11,7 @@ import { idle } from "./ui/WorkOrders";
 import { members, SQUADS, type SquadRow } from "./ui/TouchSquads";
 import { attachMiniMap } from "./MiniMap";
 import { hdArt } from "./render/HdArt";
+import { autoAi } from "./sim/tribe/AutoAi";
 
 /** The round-3 UI's pictures (scripts/import-hd.mjs copies them from design/). */
 const UI = "hd/ui/";
@@ -107,8 +108,35 @@ export function attachHud(
   const menuShade = document.createElement("div");
   menuShade.className = "hud-menu-shade";
   menuShade.hidden = true;
+  // ---- Auto-AI toggles (player & enemy villagers) ----
+  const aiBar = document.createElement("div");
+  aiBar.className = "hud-ai-toggles";
+  aiBar.hidden = true;
+  const makeAiBtn = (cls: string, labelKey: string, isOn: () => boolean, setOn: (v: boolean) => void) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `hud-ai-btn ${cls}`;
+    const sync = () => {
+      const on = isOn();
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-pressed", String(on));
+      const base = ui(labelKey) === labelKey ? (cls === "us" ? "AI: Us" : "AI: Enemy") : ui(labelKey);
+      b.textContent = `${base} ${on ? "ON" : "OFF"}`;
+    };
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setOn(!isOn());
+      sync();
+    });
+    sync();
+    return { button: b, sync };
+  };
+  const aiUs = makeAiBtn("us", "ai.player", () => autoAi.player, (v) => autoAi.setPlayer(v));
+  const aiEnemy = makeAiBtn("enemy", "ai.enemy", () => autoAi.enemy, (v) => autoAi.setEnemy(v));
+  aiBar.append(aiUs.button, aiEnemy.button);
+
   // The vine links hang in front of the foliage, behind the pause button.
-  hud.append(menuShade, menuList, bar, menuButton);
+  hud.append(menuShade, menuList, bar, aiBar, menuButton);
   /** The pause menu's screens (Q 10 with a save, 11 without). */
   const inPauseMenu = () => game.screen === 10 || game.screen === 11;
   let paused = false;
@@ -1069,6 +1097,8 @@ export function attachHud(
         setLabel(menuButton, paused ? "a11y.backToGame" : "a11y.gameMenu");
       }
       show(bar, layout !== null || paused);
+      show(aiBar, onMap && !paused && !choosing);
+      if (onMap && !paused && !choosing) { aiUs.sync(); aiEnemy.sync(); }
       if (layout) drawCounts();
       for (const { entry, item } of menuEntries) entry.disabled = item.enabled ? !item.enabled() : false;
       const w = game.barMode;

@@ -291,5 +291,9 @@
     "boar": "Boar",
     "predator": "Beast",
     "erase": "Erase"
+  },
+  "ai": {
+    "player": "AI · Us",
+    "enemy": "AI · Enemy"
   }
 }

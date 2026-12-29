@@ -3,6 +3,7 @@ import { T_BUILDING } from "./core/DataTables";
 import { BLD_KIND, RES_KIND, UNIT_AGE } from "./core/DenseLayout";
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { orderGroupWork, type WorkReceipt } from "./ui/WorkOrders";
+import { autoAi } from "./sim/tribe/AutoAi";
 
 export type Tile = { x: number; y: number };
 
@@ -33,6 +34,17 @@ export class TouchMap {
     g.pendingP = false;
     g.nInt = 0;
     g.animStep = 0;
+    // Mark selected unit(s) as manually interrupted so Auto-AI lets the player take control.
+    const interrupted: number[] = [];
+    if (g.selectedId > 0) interrupted.push(g.selectedId);
+    const groupRow = rt.mainArrays.aByte[g.selectionGroup];
+    if (groupRow) {
+      for (let i = 0; i < groupRow.length; i += 1) {
+        const uid = groupRow[i] ?? 0;
+        if (uid > 0 && uid <= 50) interrupted.push(uid);
+      }
+    }
+    if (interrupted.length > 0) autoAi.interruptUnits(rt, interrupted);
     const work = orderGroupWork(rt, cell, x, y, run);
     if (!work) rt.stepLegacyE(cell, { x, y, run });
     const icon = cell === -124 ? 44 : cell === -125 ? 45
