@@ -294,6 +294,10 @@
   },
   "ai": {
     "player": "托管·我方",
-    "enemy": "托管·敌方"
+    "enemy": "托管·敌方",
+    "fog": "迷雾",
+    "weather_clear": "晴天",
+    "weather_rain": "下雨",
+    "weather_storm": "暴雨"
   }
 }

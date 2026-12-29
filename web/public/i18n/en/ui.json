@@ -294,6 +294,10 @@
   },
   "ai": {
     "player": "AI · Us",
-    "enemy": "AI · Enemy"
+    "enemy": "AI · Enemy",
+    "fog": "Fog",
+    "weather_clear": "Clear",
+    "weather_rain": "Rain",
+    "weather_storm": "Storm"
   }
 }

@@ -12,6 +12,7 @@ import { members, SQUADS, type SquadRow } from "./ui/TouchSquads";
 import { attachMiniMap } from "./MiniMap";
 import { hdArt } from "./render/HdArt";
 import { autoAi } from "./sim/tribe/AutoAi";
+import { attachWeather } from "./render/Weather";
 
 /** The round-3 UI's pictures (scripts/import-hd.mjs copies them from design/). */
 const UI = "hd/ui/";
@@ -131,9 +132,37 @@ export function attachHud(
     sync();
     return { button: b, sync };
   };
+  const weather = attachWeather(hud);
   const aiUs = makeAiBtn("us", "ai.player", () => autoAi.player, (v) => autoAi.setPlayer(v));
   const aiEnemy = makeAiBtn("enemy", "ai.enemy", () => autoAi.enemy, (v) => autoAi.setEnemy(v));
-  aiBar.append(aiUs.button, aiEnemy.button);
+  const fogBtn = makeAiBtn(
+    "fog",
+    "ai.fog",
+    () => !runtime.fogDisabled,
+    (fogOn) => {
+      runtime.fogDisabled = !fogOn;
+      try { localStorage.setItem("pt.fogOff", fogOn ? "0" : "1"); } catch { /* ignore */ }
+      runtime.game.AFlag = true;
+    },
+  );
+  const weatherBtn = document.createElement("button");
+  weatherBtn.type = "button";
+  weatherBtn.className = "hud-ai-btn weather";
+  const syncWeather = () => {
+    const m = weather.mode;
+    weatherBtn.classList.toggle("is-on", m !== "clear");
+    weatherBtn.setAttribute("aria-pressed", String(m !== "clear"));
+    const key = `ai.weather_${m}`;
+    const label = ui(key) === key ? m[0]!.toUpperCase() + m.slice(1) : ui(key);
+    weatherBtn.textContent = m === "storm" ? `⛈ ${label}` : m === "rain" ? `🌧 ${label}` : `☀ ${label}`;
+  };
+  weatherBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    weather.cycle();
+    syncWeather();
+  });
+  syncWeather();
+  aiBar.append(aiUs.button, aiEnemy.button, fogBtn.button, weatherBtn);
 
   // The vine links hang in front of the foliage, behind the pause button.
   hud.append(menuShade, menuList, bar, aiBar, menuButton);
@@ -1098,7 +1127,8 @@ export function attachHud(
       }
       show(bar, layout !== null || paused);
       show(aiBar, onMap && !paused && !choosing);
-      if (onMap && !paused && !choosing) { aiUs.sync(); aiEnemy.sync(); }
+      weather.setVisible(onMap && !paused);
+      if (onMap && !paused && !choosing) { aiUs.sync(); aiEnemy.sync(); fogBtn.sync(); syncWeather(); }
       if (layout) drawCounts();
       for (const { entry, item } of menuEntries) entry.disabled = item.enabled ? !item.enabled() : false;
       const w = game.barMode;

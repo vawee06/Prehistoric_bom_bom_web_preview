@@ -629,6 +629,10 @@ export class LegacyRuntimeState {
   activeMap?: LegacyRenderableMap;
   /** When set and mission === CUSTOM_MAP_HOST_MISSION, decodeMap and runAP use this user-created map. */
   customMap: CustomMapData | null = null;
+  /** When true, occupancyClass() reveals the whole map (Fog of War disabled). */
+  fogDisabled = (() => { try { return localStorage.getItem("pt.fogOff") === "1"; } catch { return false; } })();
+  /** When true, wiping out the enemy does not trigger auto-victory/close on custom maps. */
+  noAutoWin = (() => { try { return localStorage.getItem("pt.noAutoWin") !== "0"; } catch { return true; } })();
 
   // CORRECTED (2026-09-07): these are `f.b:[[B]`/`f.c:[[B]`, allocated by
   // `e.i()` (bytecode/e-javap.txt offset 22..45, two back-to-back
@@ -742,6 +746,7 @@ export class LegacyRuntimeState {
 
   /** Raw f.a(int,int) class lookup over the two confirmed bit planes. */
   occupancyClass(x: number, y: number): number {
+    if (this.fogDisabled) return 0;
     return legacyOccupancyClass(this.mainArrays.aInt, x, y);
   }
 
