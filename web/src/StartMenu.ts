@@ -296,15 +296,18 @@ export function attachStartMenu(
         `<span class="start-map-create-icon"><img src="hd/ui/squad-plus.webp" alt="" draggable="false"></span><span class="start-map-create-label">${ui("start.createMap") === "start.createMap" ? "Create map" : ui("start.createMap")}</span>`,
         () => {
           closeEditor?.();
+          layer.hidden = true;
           closeEditor = openMapEditor(app, {
             onPlay(created) {
               closeEditor = null;
+              layer.hidden = false;
               runtime.customMap = created;
               custom = true;
               start(false, 4, true);
             },
             onClose() {
               closeEditor = null;
+              layer.hidden = page === null;
             },
           });
         },

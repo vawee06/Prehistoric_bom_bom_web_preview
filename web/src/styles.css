@@ -3088,7 +3088,7 @@ button.notice:not(.leaving) {
 .map-editor {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 120;
   display: flex;
   flex-direction: column;
   background: #231b14;
