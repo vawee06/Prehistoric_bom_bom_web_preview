@@ -1128,7 +1128,15 @@ export function attachHud(
       show(bar, layout !== null || paused);
       show(aiBar, onMap && !paused && !choosing);
       weather.setVisible(onMap && !paused);
-      if (onMap && !paused && !choosing) { aiUs.sync(); aiEnemy.sync(); fogBtn.sync(); syncWeather(); }
+      if (onMap && !paused && !choosing) {
+        const mp = runtime.multiplayerActive;
+        aiUs.button.hidden = mp;
+        aiEnemy.button.hidden = mp;
+        fogBtn.button.hidden = mp;
+        fogBtn.button.disabled = mp;
+        if (!mp) { aiUs.sync(); aiEnemy.sync(); fogBtn.sync(); }
+        syncWeather();
+      }
       if (layout) drawCounts();
       for (const { entry, item } of menuEntries) entry.disabled = item.enabled ? !item.enabled() : false;
       const w = game.barMode;

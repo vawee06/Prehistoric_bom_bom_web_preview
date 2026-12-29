@@ -110,6 +110,7 @@ export class AutoAiController {
 
   /** Called once per gameplay tick from main.ts when loopMode === 1. */
   step(rt: LegacyRuntimeState): void {
+    if (rt.multiplayerActive) return;
     if (!this.playerEnabled && !this.enemyEnabled) return;
     if (rt.game.loopMode !== 1 || !rt.activeMap) return;
     const tick = rt.game.missionFrame ?? 0;

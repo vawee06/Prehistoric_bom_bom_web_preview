@@ -1036,7 +1036,7 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
     // b.ak(): the win/lose check. `u` is f.u:B (game.uByte), NOT b.u:I --
     // CORRECTED 2026-09-24 (it never started the countdown).
     onAk: () => {
-      if (rt.noAutoWin && rt.customMap && (rt.mainArrays.aShort[1]?.[14] ?? 0) <= 0) return;
+      if (rt.noAutoWin && rt.customMap && !rt.multiplayerActive && (rt.mainArrays.aShort[1]?.[14] ?? 0) <= 0) return;
       stepLegacySubsystemAk(Object.assign(
         liveView<{ u: number; fByte: number }>(rt.game, { u: "uByte", fByte: "subsystemGFFlagByte" }),
         {

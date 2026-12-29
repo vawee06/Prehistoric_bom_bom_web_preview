@@ -633,6 +633,10 @@ export class LegacyRuntimeState {
   fogDisabled = (() => { try { return localStorage.getItem("pt.fogOff") === "1"; } catch { return false; } })();
   /** When true, wiping out the enemy does not trigger auto-victory/close on custom maps. */
   noAutoWin = (() => { try { return localStorage.getItem("pt.noAutoWin") !== "0"; } catch { return true; } })();
+  /** True during an active 2-player online match (locks Fog of War ON and disables Auto-AI). */
+  multiplayerActive = false;
+  multiplayerTeam: 0 | 1 = 0;
+  sendMultiplayerOrder: ((unitIds: number[], cell: number, x: number, y: number, run: boolean) => void) | null = null;
 
   // CORRECTED (2026-09-07): these are `f.b:[[B]`/`f.c:[[B]`, allocated by
   // `e.i()` (bytecode/e-javap.txt offset 22..45, two back-to-back
@@ -746,7 +750,7 @@ export class LegacyRuntimeState {
 
   /** Raw f.a(int,int) class lookup over the two confirmed bit planes. */
   occupancyClass(x: number, y: number): number {
-    if (this.fogDisabled) return 0;
+    if (this.fogDisabled && !this.multiplayerActive) return 0;
     return legacyOccupancyClass(this.mainArrays.aInt, x, y);
   }
 

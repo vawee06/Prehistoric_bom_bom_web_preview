@@ -44,7 +44,10 @@ export class TouchMap {
         if (uid > 0 && uid <= 50) interrupted.push(uid);
       }
     }
-    if (interrupted.length > 0) autoAi.interruptUnits(rt, interrupted);
+    if (interrupted.length > 0) {
+      autoAi.interruptUnits(rt, interrupted);
+      rt.sendMultiplayerOrder?.(interrupted, cell, x, y, run);
+    }
     const work = orderGroupWork(rt, cell, x, y, run);
     if (!work) rt.stepLegacyE(cell, { x, y, run });
     const icon = cell === -124 ? 44 : cell === -125 ? 45

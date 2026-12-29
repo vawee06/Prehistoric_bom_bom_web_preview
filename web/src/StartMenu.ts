@@ -6,6 +6,8 @@ import { loadHelp } from "./HelpCard";
 import { hdArt } from "./render/HdArt";
 import type { WideScreen } from "./WideScreen";
 import { openMapEditor } from "./editor/MapEditor";
+import { openMultiplayerLobby } from "./multiplayer/MultiplayerLobby";
+import type { PeerSession } from "./multiplayer/PeerSession";
 
 /**
  * The start-up picture and the start menus (round 4, user 2026-10-22; design: canvas artboard
@@ -164,8 +166,16 @@ export function attachStartMenu(
     go(hasSave() ? "mode" : "difficulty");
   };
   let closeEditor: (() => void) | null = null;
-  const start = (resume: boolean, map = 0, keepCustom = false) => {
+  let closeLobby: (() => void) | null = null;
+  let activePeer: PeerSession | null = null;
+  const start = (resume: boolean, map = 0, keepCustom = false, isMultiplayer = false) => {
     if (!keepCustom && !resume) runtime.customMap = null;
+    if (!isMultiplayer) {
+      activePeer?.close();
+      activePeer = null;
+      runtime.multiplayerActive = false;
+      runtime.sendMultiplayerOrder = null;
+    }
     history.length = 0;
     pending = { custom, resume, difficulty, map };
     loadingStart = performance.now();
@@ -268,11 +278,39 @@ export function attachStartMenu(
       return;
     }
 
-    if (next === "main") layer.append(group("start-options",
-      item("campaign", () => choose(false)),
-      item("custom", () => choose(true)),
-      item("about", () => go("about")),
-    ));
+    if (next === "main") {
+      layer.append(group("start-options",
+        item("campaign", () => choose(false)),
+        item("custom", () => choose(true)),
+        item("about", () => go("about")),
+      ));
+      const mpBtn = button("start-mp-btn", "mp.title", ui("mp.title") === "mp.title" ? "2P Online" : ui("mp.title"), () => {
+        closeLobby?.();
+        layer.hidden = true;
+        closeLobby = openMultiplayerLobby(app, {
+          onStartMatch({ session, map, team, difficulty: level }) {
+            closeLobby = null;
+            layer.hidden = false;
+            activePeer = session;
+            runtime.customMap = map;
+            runtime.multiplayerActive = true;
+            runtime.multiplayerTeam = team;
+            runtime.fogDisabled = false;
+            runtime.sendMultiplayerOrder = (unitIds, cell, x, y, run) => {
+              session.send({ type: "order", unitIds, cell, x, y, run });
+            };
+            custom = true;
+            difficulty = level;
+            start(false, 4, true, true);
+          },
+          onClose() {
+            closeLobby = null;
+            layer.hidden = page === null;
+          },
+        });
+      });
+      layer.append(mpBtn);
+    }
     else if (next === "mode") layer.append(group("start-options", item("continue", () => start(true)), item("newgame", () => go("question"))));
     else if (next === "question") {
       const choices = document.createElement("div");
@@ -364,5 +402,5 @@ export function attachStartMenu(
   }
 
   show("splash");
-  return { update, covers: () => page !== null || closeEditor !== null };
+  return { update, covers: () => page !== null || closeEditor !== null || closeLobby !== null };
 }
