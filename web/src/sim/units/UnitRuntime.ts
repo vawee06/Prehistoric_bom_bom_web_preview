@@ -360,6 +360,7 @@ export function placeEntity(rt: LegacyRuntimeState,
     mapWidth: rt.game.mapWidth,
     mapHeight: rt.game.mapHeight,
     occupancyClass: (cellX, cellY) => rt.occupancyClass(cellX, cellY),
+    allowExplored: true,
   }, team, type, x, y, flags, specialPlacement, existingId);
 }
 

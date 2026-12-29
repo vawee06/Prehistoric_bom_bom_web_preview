@@ -16,6 +16,7 @@ export type LegacyEntityPlacementInput = {
   readonly mapWidth: number;
   readonly mapHeight: number;
   readonly occupancyClass: (x: number, y: number) => number;
+  readonly allowExplored?: boolean;
   /**
    * f.q:I (#356) -- BUG FIX (2026-08-18): this and `qByte` below used to be
    * a single merged `q` parameter, but direct bytecode reads confirm the
@@ -70,6 +71,7 @@ export function placeLegacyEntity(
     mapWidth: input.mapWidth,
     mapHeight: input.mapHeight,
     occupancyClass: input.occupancyClass,
+    allowExplored: input.allowExplored,
   }, x, y, type, !specialPlacement)) return -2;
 
   if (type >= 20 && type <= 22) {

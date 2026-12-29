@@ -14,12 +14,6 @@ import { customWeaponEffects } from "../sim/tribe/CustomWeaponEffects";
 import { resourceRegen } from "../sim/tribe/ResourceRegen";
 
 const BURST_LIFETIME_MS = 650;
-const ICON_EMOJI: Record<string, string> = {
-  club: "🏏",
-  spear: "🔱",
-  axe: "🪓",
-  bow: "🏹",
-};
 
 const BURST_EMOJI: Record<string, string> = {
   flame: "🔥",
@@ -87,35 +81,6 @@ export function attachWeaponFxLayer(host: HTMLElement): { draw(rt: LegacyRuntime
       ctx.fillStyle = "#dcfce7";
       ctx.font = "bold 9px system-ui, sans-serif";
       ctx.fillText(`⏳${secs}s`, p.x, p.y + 2);
-      ctx.restore();
-    }
-
-    // 1. Dropped weapons on the ground
-    for (const drop of customWeaponEffects.droppedWeapons) {
-      const p = screen.tileToCss(drop.x + 0.5, drop.y + 0.5);
-      if (p.x < -30 || p.x > width + 30 || p.y < -30 || p.y > height + 30) continue;
-      const pulse = 0.5 + 0.5 * Math.sin(t * 1.4 + drop.id);
-      const isCustom = drop.customWeapon !== null;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(p.x, p.y + 4, 10 + pulse * 3, 0, Math.PI * 2);
-      ctx.strokeStyle = isCustom ? `rgba(251, 191, 36, ${0.55 + pulse * 0.35})` : `rgba(229, 231, 235, ${0.4 + pulse * 0.25})`;
-      ctx.lineWidth = isCustom ? 2.2 : 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = isCustom ? "rgba(120, 53, 15, 0.55)" : "rgba(30, 30, 30, 0.45)";
-      ctx.fill();
-
-      const wIcon = drop.customWeapon ? (ICON_EMOJI[drop.customWeapon.icon] ?? "⚔") : (drop.slot === "ranged" ? "🔱" : "🏏");
-      ctx.font = "14px system-ui, sans-serif";
-      ctx.fillText(wIcon, p.x, p.y + 3);
-
-      if (drop.customWeapon && drop.customWeapon.effects.length > 0) {
-        const fx = EFFECT_META[drop.customWeapon.effects[0]!.id].emoji;
-        ctx.font = "10px system-ui, sans-serif";
-        ctx.fillText(fx, p.x + 8, p.y - 6 - pulse * 2);
-      }
       ctx.restore();
     }
 

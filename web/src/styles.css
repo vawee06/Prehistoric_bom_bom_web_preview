@@ -813,27 +813,34 @@ button.notice:not(.leaving) {
 
 
 /* Round 3 (2026-10-20): the HD top bar, its counters, the stone-plate game menu (Hud.ts). */
-.hud-bar {
-  position: absolute;
-  z-index: 9;
-  top: 0;
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
-  width: fit-content;
-  max-width: calc(100vw - 82px);
-  height: 24px;
-  box-sizing: border-box;
-  padding: 1px 12px 2px;
+.hud-top-row {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 2px);
+  left: 6px;
+  right: 42px;
+  z-index: 12;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  border-radius: 0 0 10px 10px;
+  flex-wrap: wrap;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.hud-bar {
+  position: relative;
+  width: fit-content;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 6px;
   background: linear-gradient(180deg, #6e4e2e 0%, #4a331d 100%);
   border: 1.5px solid #2b1a0b;
-  border-top: 0;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
 
@@ -3426,16 +3433,13 @@ button.notice:not(.leaving) {
   pointer-events: none;
 }
 
-/* ---- Compact upper dock: Auto-AI, Fog, Weather & Quick Tools ---- */
+/* ---- Compact upper dock: lined up on the same row as the resources hood ---- */
 .hud-ai-toggles {
-  position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 27px);
-  right: 5px;
-  left: 5px;
-  z-index: 12;
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: center;
   gap: 3px;
   pointer-events: none;
 }

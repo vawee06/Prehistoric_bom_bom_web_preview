@@ -270,40 +270,7 @@ class CustomWeaponEffectsController {
       return { stockAdded, equippedId: bestId, dropped: false };
     }
 
-    // Otherwise drop the forged weapon right at the Armoury doorway for villagers to pick up!
-    if (armoury) {
-      const tick = rt.game.missionFrame ?? 0;
-      this.droppedWeapons.push({
-        id: this.nextDropId++,
-        x: armoury.x,
-        y: Math.min((rt.game.mapHeight || 32) - 1, armoury.y + 1),
-        slot: weapon.slot,
-        heldItem: weapon.slot === "ranged" ? 1 : 0,
-        customWeapon: weapon,
-        droppedAtTick: tick - 10, // Immediately pickable once a villager walks up
-      });
-      return { stockAdded, equippedId: 0, dropped: true };
-    }
-
     return { stockAdded, equippedId: 0, dropped: false };
-  }
-
-  /** Drops a unit's weapon on the ground when they die. */
-  private dropUnitWeapon(id: number, x: number, y: number, heldItem: number, tick: number): void {
-    const custom = this.unitWeapon.get(id) ?? null;
-    if (!custom && (heldItem < 0 || heldItem > 5)) return;
-    this.unitWeapon.delete(id);
-    const slot: "melee" | "ranged" = custom ? custom.slot : (heldItem === 1 || heldItem === 2 ? "ranged" : "melee");
-    this.droppedWeapons.push({
-      id: this.nextDropId++,
-      x,
-      y,
-      slot,
-      heldItem: heldItem >= 0 && heldItem <= 5 ? heldItem : (slot === "ranged" ? 1 : 0),
-      customWeapon: custom,
-      droppedAtTick: tick,
-    });
-    if (this.droppedWeapons.length > 40) this.droppedWeapons.shift();
   }
 
   /** Called once per gameplay tick from main.ts when loopMode === 1. */
@@ -318,8 +285,6 @@ class CustomWeaponEffectsController {
 
     if (!this.initialized) {
       this.initialized = true;
-      // Do NOT auto-equip weapons at match start — weapons are forged at the Armoury
-      // or picked up from dropped weapons on the battlefield.
       for (let id = 1; id <= 100; id += 1) {
         this.prevHp[id] = e[UNIT_HP + id] ?? 0;
         this.prevHeld[id] = e[UNIT_HELD_ITEM + id] ?? 9;
@@ -329,43 +294,14 @@ class CustomWeaponEffectsController {
       return;
     }
 
-    // 1. Detect newly killed units and drop their weapon onto the ground
+    // 1. Clean up custom weapon & status state when a unit dies (item drop removed)
     for (let id = 1; id <= 100; id += 1) {
       const hp = e[UNIT_HP + id] ?? 0;
       const before = this.prevHp[id] ?? 0;
       if (before > 0 && hp <= 0) {
-        this.dropUnitWeapon(id, this.prevX[id] ?? 0, this.prevY[id] ?? 0, this.prevHeld[id] ?? 9, tick);
+        this.unitWeapon.delete(id);
         this.statuses.delete(id);
       }
-    }
-
-    // 2. Allow living adult villagers to pick up nearby dropped weapons
-    for (let i = this.droppedWeapons.length - 1; i >= 0; i -= 1) {
-      const drop = this.droppedWeapons[i]!;
-      if (tick - drop.droppedAtTick < 4) continue;
-      let picked = false;
-      for (let id = 1; id <= 100; id += 1) {
-        if ((e[UNIT_HP + id] ?? 0) <= 0 || (e[UNIT_AGE + id] ?? 0) < 12) continue;
-        const ux = e[UNIT_X + id] ?? 0;
-        const uy = e[UNIT_Y + id] ?? 0;
-        if (Math.abs(ux - drop.x) > 1 || Math.abs(uy - drop.y) > 1) continue;
-
-        const held = e[UNIT_HELD_ITEM + id] ?? 9;
-        const hasCustom = this.unitWeapon.has(id);
-        const canPickup = drop.customWeapon ? !hasCustom : held === 9;
-        if (!canPickup) continue;
-
-        if (drop.customWeapon) {
-          this.equipUnit(rt, id, drop.customWeapon);
-        } else {
-          e[UNIT_HELD_ITEM + id] = drop.heldItem;
-          this.pushBurst(id, "pickup");
-        }
-        this.droppedWeapons.splice(i, 1);
-        picked = true;
-        break;
-      }
-      if (picked) continue;
     }
 
     // 3. Detect newly damaged units from this tick's combat:

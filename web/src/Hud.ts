@@ -245,8 +245,11 @@ export function attachHud(
 
   aiBar.append(armsBtn, aiUs.button, aiEnemy.button, fogBtn.button, weatherBtn, customWpnToggle, rosterBtn, savesHudBtn, forgeHudBtn);
 
-  // The vine links hang in front of the foliage, behind the pause button.
-  hud.append(menuShade, menuList, bar, aiBar, menuButton);
+  // Single top row lining up the compact resources hood with all quick menu buttons.
+  const topRow = document.createElement("div");
+  topRow.className = "hud-top-row";
+  topRow.append(bar, aiBar);
+  hud.append(menuShade, menuList, topRow, menuButton);
   /** The pause menu's screens (Q 10 with a save, 11 without). */
   const inPauseMenu = () => game.screen === 10 || game.screen === 11;
   let paused = false;
@@ -813,9 +816,7 @@ export function attachHud(
               if (stockEl) stockEl.innerHTML = digits(String(nextStock));
               const who = res.equippedId > 0
                 ? (runtime.unitNames[res.equippedId] || `Villager #${res.equippedId}`)
-                : res.dropped
-                  ? "outside Armoury (pick up)"
-                  : "Armoury stock";
+                : "Armoury stock";
               notify(`${w.name} ${effIcons} → ${who}`, iconFile);
             });
             items.push(btn);

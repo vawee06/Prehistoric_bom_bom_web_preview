@@ -810,7 +810,7 @@ export class PixiMap {
       const window = this.viewWindow(1);
       for (let row = Math.max(0, window.row); row < Math.min(g.mapHeight, window.row + window.rows); row += 1) {
         for (let column = Math.max(0, window.column); column < Math.min(g.mapWidth, window.column + window.columns); column += 1) {
-          if (rt.gridC[row]?.[column] !== 0 || rt.occupancyClass(column, row) !== 0) continue;
+          if (rt.gridC[row]?.[column] !== 0 || rt.occupancyClass(column, row) >= 2) continue;
           let tile = this.hints.children[used] as Sprite | undefined;
           if (!tile) {
             tile = new Sprite(Texture.WHITE);
