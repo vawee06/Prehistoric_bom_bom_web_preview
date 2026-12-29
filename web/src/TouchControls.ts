@@ -405,7 +405,47 @@ export function attachTouchControls(
   // (user 2026-10-29), moving both pans too. Never a tap; when one finger lifts, the other drags on.
   let pinch: { id: number; x: number; y: number } | null = null; // client pixels
 
+  let middlePan: { id: number; x: number; y: number } | null = null;
+
   canvas.addEventListener("pointerdown", (event) => {
+    // Desktop mouse: right-click orders selected villagers (or cancels placement/aim).
+    if (event.button === 2) {
+      if (game.loopMode !== 1 || screen.frozen || storyOwnsInput(game)) return;
+      if (document.querySelector(".map-editor, .start-menu:not([hidden])")) return;
+      const point = toGame(event);
+      if (point.on !== "map") return;
+      event.preventDefault();
+      if (game.barMode === 3) {
+        if (map.placing) controls.cancelPlacement();
+        else controls.cancelAim();
+        refresh();
+        return;
+      }
+      if (game.barMode === 1 && !game.cameraBFlag && !game.columnScrollDelta && !game.rowScrollDelta) {
+        const [rawX, rawY] = tileAt(point.x, point.y);
+        const tx = Math.max(0, Math.min(game.mapWidth - 1, rawX));
+        const ty = Math.max(0, Math.min(rowLimit() - 1, rawY));
+        freshBox = false;
+        const now = performance.now();
+        if (lastOrder && now - lastOrder.at <= DOUBLE_TAP_MS && Math.max(Math.abs(tx - lastOrder.tx), Math.abs(ty - lastOrder.ty)) <= 1) {
+          lastOrder.at = now;
+          map.order(lastOrder.tx, lastOrder.ty, true);
+        } else {
+          lastOrder = { tx, ty, at: now };
+          map.order(tx, ty, false);
+        }
+        refresh();
+      }
+      return;
+    }
+    // Desktop mouse: middle-button drag pans the map.
+    if (event.button === 1) {
+      if (game.loopMode !== 1 || screen.frozen || storyOwnsInput(game)) return;
+      event.preventDefault();
+      capture(canvas, event.pointerId);
+      middlePan = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      return;
+    }
     if (event.button !== 0) return;
     if (gesture) {
       if (!pinch && !gesture.grip && gesture.on === "map" && toGame(event).on === "map") {
@@ -438,6 +478,11 @@ export function attachTouchControls(
     }
     gesture = { id: event.pointerId, sx: event.clientX, sy: event.clientY, cx: event.clientX, cy: event.clientY, x0: gx, y0: gy, drag: false, on, at: performance.now(), grip };
     if (on === "map") {
+      // Shift + left-drag starts box select immediately on desktop.
+      if (event.pointerType === "mouse" && event.shiftKey && !grip && canBox()) {
+        startBox();
+        return;
+      }
       const will = grip ? null : tapWillSelect(gx, gy);
       if (will) preselect(will[0], will[1]);
       cancelAnimationFrame(gestureFrame);
@@ -500,6 +545,10 @@ export function attachTouchControls(
     return true;
   };
   const finish = (event: PointerEvent) => {
+    if (middlePan && event.pointerId === middlePan.id) {
+      middlePan = null;
+      return;
+    }
     if (endPinch(event)) return;
     if (!gesture || event.pointerId !== gesture.id) return;
     const g = gesture;
@@ -545,6 +594,7 @@ export function attachTouchControls(
     const redraw = !!box;
     gesture = null;
     pinch = null;
+    middlePan = null;
     cancelAnimationFrame(gestureFrame);
     arc.style.display = "none";
     if (preselected) preselect(0, 0);
@@ -553,6 +603,7 @@ export function attachTouchControls(
     if (redraw) refresh();
   }
   const aborted = (event: PointerEvent) => {
+    if (middlePan?.id === event.pointerId) { middlePan = null; return; }
     if (gesture?.id === event.pointerId || pinch?.id === event.pointerId) interrupt();
   };
   canvas.addEventListener("pointerup", finish);
@@ -561,6 +612,134 @@ export function attachTouchControls(
   window.addEventListener("blur", interrupt);
   document.addEventListener("visibilitychange", () => { if (document.hidden) interrupt(); });
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  // Desktop mouse wheel zoom centered on cursor.
+  canvas.addEventListener("wheel", (event) => {
+    if (game.loopMode !== 1 || screen.frozen || storyOwnsInput(game)) return;
+    if (document.querySelector(".map-editor, .start-menu:not([hidden])")) return;
+    event.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+    screen.zoomAt(factor, event.clientX - rect.left, event.clientY - rect.top);
+    follow = true;
+    followView();
+  }, { passive: false });
+
+  // Desktop keyboard controls: WASD/Arrows pan, +/- zoom, B build, 1/2 squads, Space/H focus, P/Esc pause/cancel.
+  const heldPanKeys = new Set<string>();
+  let panRaf = 0;
+  let lastPanTime = 0;
+  const PAN_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+  const PAN_SPEED = 360; // CSS pixels per second
+
+  const keyboardBlocked = (target: EventTarget | null) => {
+    if (game.loopMode !== 1 || screen.frozen || storyOwnsInput(game)) return true;
+    if (document.querySelector(".map-editor, .start-menu:not([hidden])")) return true;
+    if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return true;
+    return false;
+  };
+
+  const panLoop = (now: number) => {
+    panRaf = 0;
+    if (heldPanKeys.size === 0 || keyboardBlocked(null)) {
+      heldPanKeys.clear();
+      return;
+    }
+    const dt = Math.max(0, Math.min(50, now - lastPanTime)) / 1000;
+    lastPanTime = now;
+    let dx = 0;
+    let dy = 0;
+    if (heldPanKeys.has("KeyA") || heldPanKeys.has("ArrowLeft")) dx -= 1;
+    if (heldPanKeys.has("KeyD") || heldPanKeys.has("ArrowRight")) dx += 1;
+    if (heldPanKeys.has("KeyW") || heldPanKeys.has("ArrowUp")) dy -= 1;
+    if (heldPanKeys.has("KeyS") || heldPanKeys.has("ArrowDown")) dy += 1;
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy);
+      const step = PAN_SPEED * dt * screen.gamePixelsPerCssPixel();
+      screen.panBy((dx / len) * step, (dy / len) * step);
+      follow = true;
+      followView();
+    }
+    panRaf = requestAnimationFrame(panLoop);
+  };
+
+  const focusBuilding = (id: number) => {
+    const x = runtime.denseState[8383 + id] ?? 0;
+    const y = runtime.denseState[8444 + id] ?? 0;
+    if (x > 0 || y > 0) controls.focus(x, y);
+  };
+
+  window.addEventListener("keydown", (event) => {
+    if (keyboardBlocked(event.target)) return;
+    const code = event.code;
+    if (PAN_KEYS.has(code)) {
+      event.preventDefault();
+      if (!heldPanKeys.has(code)) {
+        heldPanKeys.add(code);
+        if (!panRaf) {
+          lastPanTime = performance.now();
+          panRaf = requestAnimationFrame(panLoop);
+        }
+      }
+      return;
+    }
+    if (event.repeat) return;
+    if (code === "Equal" || code === "NumpadAdd") {
+      event.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      screen.zoomAt(1.18, rect.width / 2, rect.height / 2);
+      follow = true;
+      followView();
+    } else if (code === "Minus" || code === "NumpadSubtract") {
+      event.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      screen.zoomAt(1 / 1.18, rect.width / 2, rect.height / 2);
+      follow = true;
+      followView();
+    } else if (code === "Escape") {
+      event.preventDefault();
+      if (game.barMode === 3) {
+        if (map.placing) controls.cancelPlacement();
+        else controls.cancelAim();
+      } else if (game.barMode > 0) {
+        controls.closeBars();
+      } else {
+        controls.openPause();
+      }
+      refresh();
+    } else if (code === "KeyP") {
+      event.preventDefault();
+      controls.openPause();
+      refresh();
+    } else if (code === "KeyB") {
+      event.preventDefault();
+      controls.openBuildList();
+      refresh();
+    } else if (code === "Digit1") {
+      event.preventDefault();
+      controls.squad(2, "recall");
+      refresh();
+    } else if (code === "Digit2") {
+      event.preventDefault();
+      controls.squad(3, "recall");
+      refresh();
+    } else if (code === "KeyH") {
+      event.preventDefault();
+      focusBuilding(1);
+    } else if (code === "Space") {
+      event.preventDefault();
+      const id = game.selectedId > 0 ? game.selectedId : 0;
+      const tile = id ? controls.villagerTile(id) : null;
+      if (tile) controls.focus(tile[0], tile[1]);
+      else focusBuilding(1);
+    }
+  });
+
+  window.addEventListener("keyup", (event) => {
+    heldPanKeys.delete(event.code);
+  });
+  window.addEventListener("blur", () => heldPanKeys.clear());
+  document.addEventListener("visibilitychange", () => { if (document.hidden) heldPanKeys.clear(); });
 
   /** A finger near the screen's edge (the map's lower edge at `bottom`) moves the view; true if it did. */
   const edgePan = (x: number, y: number, bottom: number, seconds = 1 / 60): boolean => {
