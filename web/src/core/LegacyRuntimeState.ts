@@ -976,8 +976,6 @@ export class LegacyRuntimeState {
       for (const a of cmap.animals) {
         auxRecord(1, a.x, a.y, a.kind);
       }
-      this.mainArrays.aShort[0].fill(0);
-      this.mainArrays.aShort[1].fill(0);
       for (let i = 0; i < 5; i += 1) {
         this.mainArrays.aShort[0][i] = cmap.stock[i] ?? 0;
         this.mainArrays.aShort[1][i] = cmap.enemyStock[i] ?? 0;
