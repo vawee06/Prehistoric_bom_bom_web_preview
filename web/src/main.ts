@@ -20,6 +20,7 @@ import { loadUiTexts, translate } from "./text/UiText";
 import { PixiMap } from "./render/PixiMap";
 import { autoAi } from "./sim/tribe/AutoAi";
 import { weatherEffects } from "./sim/tribe/WeatherEffects";
+import { customWeaponEffects } from "./sim/tribe/CustomWeaponEffects";
 // The Chinese strings; docs/translation-zh-CN.json is their single source.
 import zhTranslation from "../../docs/translation-zh-CN.json";
 
@@ -141,6 +142,7 @@ function tick(): void {
   runtime.stepGameplayFramePrep();
   autoAi.step(runtime);
   weatherEffects.step(runtime);
+  customWeaponEffects.step(runtime);
   touch.afterStep();
   runtime.input.endTick();
   keys.endTick();

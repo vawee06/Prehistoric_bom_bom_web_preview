@@ -9,6 +9,8 @@ import { openMapEditor } from "./editor/MapEditor";
 import { openMultiplayerLobby } from "./multiplayer/MultiplayerLobby";
 import type { PeerSession } from "./multiplayer/PeerSession";
 import { weatherEffects } from "./sim/tribe/WeatherEffects";
+import { openWeaponForge } from "./editor/WeaponForge";
+import { customWeaponEffects } from "./sim/tribe/CustomWeaponEffects";
 
 /**
  * The start-up picture and the start menus (round 4, user 2026-10-22; design: canvas artboard
@@ -168,6 +170,7 @@ export function attachStartMenu(
   };
   let closeEditor: (() => void) | null = null;
   let closeLobby: (() => void) | null = null;
+  let closeForge: (() => void) | null = null;
   let activePeer: PeerSession | null = null;
   let pendingGuestFocus = false;
   const start = (resume: boolean, map = 0, keepCustom = false, isMultiplayer = false) => {
@@ -180,6 +183,7 @@ export function attachStartMenu(
       runtime.sendMultiplayerWeather = null;
     }
     weatherEffects.reset();
+    customWeaponEffects.reset();
     history.length = 0;
     pending = { custom, resume, difficulty, map };
     loadingStart = performance.now();
@@ -344,7 +348,17 @@ export function attachStartMenu(
           },
         });
       });
-      layer.append(mpBtn);
+      const weaponBtn = button("start-weapon-btn", "wf.title", ui("wf.title") === "wf.title" ? "⚒ Weapons" : ui("wf.title"), () => {
+        closeForge?.();
+        layer.hidden = true;
+        closeForge = openWeaponForge(app, {
+          onClose() {
+            closeForge = null;
+            layer.hidden = page === null;
+          },
+        });
+      });
+      layer.append(group("start-menu-actions", mpBtn, weaponBtn));
     }
     else if (next === "mode") layer.append(group("start-options", item("continue", () => start(true)), item("newgame", () => go("question"))));
     else if (next === "question") {
@@ -452,5 +466,5 @@ export function attachStartMenu(
   }
 
   show("splash");
-  return { update, covers: () => page !== null || closeEditor !== null || closeLobby !== null };
+  return { update, covers: () => page !== null || closeEditor !== null || closeLobby !== null || closeForge !== null };
 }
