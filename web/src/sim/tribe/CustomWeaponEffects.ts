@@ -42,6 +42,7 @@ class CustomWeaponEffectsController {
   private applied = false;
   private lastTick = -1;
   private readonly prevHp = new Int16Array(101);
+  private readonly prevHeld = new Int8Array(101);
   private readonly unitWeapon = new Map<number, CustomWeapon>();
   private readonly statuses = new Map<number, ActiveStatus>();
 
@@ -49,8 +50,87 @@ class CustomWeaponEffectsController {
     this.applied = false;
     this.lastTick = -1;
     this.prevHp.fill(0);
+    this.prevHeld.fill(9);
     this.unitWeapon.clear();
     this.statuses.clear();
+  }
+
+  getEquippedWeapon(unitId: number): CustomWeapon | null {
+    return this.unitWeapon.get(unitId) ?? null;
+  }
+
+  /** Equips a forged weapon onto a specific villager, applying its stat bonuses & on-hit effects immediately. */
+  equipUnit(rt: LegacyRuntimeState, id: number, weapon: CustomWeapon): boolean {
+    const e = rt.denseState;
+    if ((e[UNIT_HP + id] ?? 0) <= 0 || (e[UNIT_AGE + id] ?? 0) < 12) return false;
+    const prev = this.unitWeapon.get(id);
+    // Avoid double-stacking the exact same weapon's stat bonuses on the same unit.
+    if (prev && prev.id === weapon.id) {
+      this.unitWeapon.set(id, weapon);
+      return true;
+    }
+    this.unitWeapon.set(id, weapon);
+    const s = weapon.stats;
+    if (s.bonusHp > 0) {
+      const newMax = clampByte((e[UNIT_MAX_HP + id] ?? 20) + s.bonusHp, 1, 127);
+      const newHp = clampByte((e[UNIT_HP + id] ?? 20) + s.bonusHp, 1, newMax);
+      e[UNIT_MAX_HP + id] = newMax;
+      e[UNIT_HP + id] = newHp;
+    }
+    if (s.bonusMelee > 0) {
+      e[UNIT_MELEE_SKILL + id] = clampByte((e[UNIT_MELEE_SKILL + id] ?? 0) + s.bonusMelee, 0, 30);
+    }
+    if (s.bonusRanged > 0) {
+      e[UNIT_RANGED_SKILL + id] = clampByte((e[UNIT_RANGED_SKILL + id] ?? 0) + s.bonusRanged, 0, 30);
+    }
+    if (s.bonusScout > 0) {
+      e[UNIT_SCOUT_SKILL + id] = clampByte((e[UNIT_SCOUT_SKILL + id] ?? 0) + s.bonusScout, 0, 30);
+    }
+    if (s.bonusSpeed > 0) {
+      const curSpeed = e[UNIT_SPEED + id] ?? 4;
+      e[UNIT_SPEED + id] = Math.max(1, curSpeed - s.bonusSpeed);
+    }
+    if ((e[UNIT_HELD_ITEM + id] ?? 9) === 9) {
+      e[UNIT_HELD_ITEM + id] = weapon.slot === "ranged" ? 1 : 0;
+    }
+    this.prevHeld[id] = e[UNIT_HELD_ITEM + id] ?? 9;
+    return true;
+  }
+
+  /**
+   * Pushes a forged custom weapon into the team's Armoury store stock and equips it
+   * onto the best available villager immediately so its stats & effects are active.
+   */
+  craftToArmoury(rt: LegacyRuntimeState, team: 0 | 1, weapon: CustomWeapon): { stockAdded: boolean; equippedId: number } {
+    const storeRow = rt.mainArrays.aShort[team];
+    let stockAdded = false;
+    if (storeRow) {
+      // Store weapon stock slots: 5..10 (5 = melee/club slot, 7 = ranged/spear slot)
+      const stockIdx = weapon.slot === "ranged" ? 7 : 5;
+      storeRow[stockIdx] = Math.min(99, (storeRow[stockIdx] ?? 0) + 1);
+      stockAdded = true;
+    }
+
+    const startId = team === 0 ? 1 : 51;
+    const endId = team === 0 ? 50 : 100;
+    const e = rt.denseState;
+    let bestId = 0;
+    let bestScore = -1;
+    for (let id = startId; id <= endId; id += 1) {
+      if ((e[UNIT_HP + id] ?? 0) <= 0 || (e[UNIT_AGE + id] ?? 0) < 12) continue;
+      if (this.unitWeapon.get(id)?.id === weapon.id) continue;
+      const skill = weapon.slot === "ranged" ? (e[UNIT_RANGED_SKILL + id] ?? 0) : (e[UNIT_MELEE_SKILL + id] ?? 0);
+      const bareBonus = (e[UNIT_HELD_ITEM + id] ?? 9) === 9 ? 5 : 0;
+      const score = skill + bareBonus;
+      if (score > bestScore) {
+        bestScore = score;
+        bestId = id;
+      }
+    }
+    if (bestId > 0) {
+      this.equipUnit(rt, bestId, weapon);
+    }
+    return { stockAdded, equippedId: bestId };
   }
 
   getActiveStatuses(unitId: number, tick: number): string[] {
@@ -74,15 +154,43 @@ class CustomWeaponEffectsController {
     this.lastTick = tick;
 
     const e = rt.denseState;
+    const enabledList = (overrideWeapons ?? loadCustomWeapons()).filter((w) => w.enabled);
 
     if (!this.applied) {
       this.applied = true;
-      const list = (overrideWeapons ?? loadCustomWeapons()).filter((w) => w.enabled);
-      if (list.length > 0) {
-        this.applyToTeam(rt, rt.multiplayerActive ? rt.multiplayerTeam : 0, list);
+      if (enabledList.length > 0) {
+        const team: 0 | 1 = rt.multiplayerActive ? rt.multiplayerTeam : 0;
+        // Also seed the Armoury store stock so enabled forged weapons are immediately in the Armoury.
+        const storeRow = rt.mainArrays.aShort[team];
+        if (storeRow) {
+          for (const w of enabledList) {
+            const idx = w.slot === "ranged" ? 7 : 5;
+            storeRow[idx] = Math.min(99, (storeRow[idx] ?? 0) + 1);
+          }
+        }
+        this.applyToTeam(rt, team, enabledList);
       }
-      for (let id = 1; id <= 100; id += 1) this.prevHp[id] = e[UNIT_HP + id] ?? 0;
+      for (let id = 1; id <= 100; id += 1) {
+        this.prevHp[id] = e[UNIT_HP + id] ?? 0;
+        this.prevHeld[id] = e[UNIT_HELD_ITEM + id] ?? 9;
+      }
       return;
+    }
+
+    // 0. Bind forged weapon stats & effects whenever a villager equips a weapon from the Armoury/Store
+    if (enabledList.length > 0) {
+      const team: 0 | 1 = rt.multiplayerActive ? rt.multiplayerTeam : 0;
+      const startId = team === 0 ? 1 : 51;
+      const endId = team === 0 ? 50 : 100;
+      for (let id = startId; id <= endId; id += 1) {
+        const held = e[UNIT_HELD_ITEM + id] ?? 9;
+        const was = this.prevHeld[id] ?? 9;
+        if (held !== was && held >= 0 && held <= 5 && !this.unitWeapon.has(id)) {
+          const wantRanged = held === 1 || held === 2;
+          const match = enabledList.find((w) => (wantRanged ? w.slot === "ranged" : w.slot === "melee")) ?? enabledList[0];
+          if (match) this.equipUnit(rt, id, match);
+        }
+      }
     }
 
     // 1. Detect newly damaged units from this tick's combat and trigger attacker's custom weapon effects
@@ -102,9 +210,10 @@ class CustomWeaponEffectsController {
     //    so burn/poison DoT never re-triggers on-hit effects on the same tick.
     this.tickStatuses(rt, tick);
 
-    // 3. Snapshot HP for next tick
+    // 3. Snapshot HP & held item for next tick
     for (let id = 1; id <= 100; id += 1) {
       this.prevHp[id] = e[UNIT_HP + id] ?? 0;
+      this.prevHeld[id] = e[UNIT_HELD_ITEM + id] ?? 9;
     }
   }
 

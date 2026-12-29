@@ -16,6 +16,8 @@ import { attachWeather } from "./render/Weather";
 import { openVillagerRosterModal } from "./ui/VillagerRosterModal";
 import { openSaveSlotsModal } from "./ui/SaveSlotsModal";
 import { openWeaponForge } from "./editor/WeaponForge";
+import { EFFECT_META, loadCustomWeapons } from "./editor/CustomWeapon";
+import { customWeaponEffects } from "./sim/tribe/CustomWeaponEffects";
 
 /** The round-3 UI's pictures (scripts/import-hd.mjs copies them from design/). */
 const UI = "hd/ui/";
@@ -749,10 +751,36 @@ export function attachHud(
         entry.addEventListener("click", () => tapBarItem(index, code));
         items.push(entry);
       });
+      if (kind === ARMOURY) {
+        const forged = loadCustomWeapons().filter((w) => w.enabled);
+        if (forged.length > 0) {
+          const sep = document.createElement("span");
+          sep.className = "hud-sep";
+          items.push(sep);
+          for (const w of forged) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "hud-item hud-custom-weapon";
+            const effIcons = w.effects.map((e) => EFFECT_META[e.id].emoji).join("");
+            const iconFile = w.slot === "ranged" ? "spear" : "club";
+            btn.setAttribute("aria-label", `Forge ${w.name}`);
+            btn.title = `${w.name} — click to push to Armoury & equip on villager`;
+            btn.innerHTML = `${img(iconFile)}<span class="cw-badge">${effIcons || "⚒"}</span><span class="cw-name">${w.name}</span>`;
+            btn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              const team: 0 | 1 = runtime.multiplayerActive ? runtime.multiplayerTeam : 0;
+              const res = customWeaponEffects.craftToArmoury(runtime, team, w);
+              const who = res.equippedId > 0 ? (runtime.unitNames[res.equippedId] || `Villager #${res.equippedId}`) : "Armoury stock";
+              notify(`${w.name} ${effIcons} → ${who}`, iconFile);
+            });
+            items.push(btn);
+          }
+        }
+      }
       panelRow.replaceChildren(...items);
     }
     const counts = runtime.mainArrays.s;
-    for (const entry of Array.from(panelRow.querySelectorAll<HTMLElement>("button.hud-item"))) {
+    for (const entry of Array.from(panelRow.querySelectorAll<HTMLElement>("button.hud-item[data-index]"))) {
       const index = Number(entry.dataset.index);
       const code = Number(entry.dataset.code);
       entry.classList.toggle("active", index === game.menuCursor && kind === ARMOURY && code >= 0 && code <= 5);

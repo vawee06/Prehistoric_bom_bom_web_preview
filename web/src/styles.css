@@ -611,21 +611,22 @@ button.notice:not(.leaving) {
 
 
 
-/* Left of the function button: cancel, place, left / right -- whichever applies. */
+/* Left of the function button: cancel, place, left / right -- compact square dock. */
 .hud-actions {
   position: absolute;
-  right: 88px;
-  bottom: calc(var(--hud-bottom, 0px) + 18px);
+  right: 72px;
+  bottom: calc(var(--hud-bottom, 0px) + 10px);
   display: flex;
-  gap: 8px;
+  gap: 4px;
 }
 
 .hud .hud-action {
-  width: 48px;
-  height: 48px;
-  padding: 0;
+  width: 36px;
+  height: 36px;
+  padding: 2px;
   border: 0;
-  background: none;
+  border-radius: 8px;
+  background: rgba(35, 24, 14, 0.45);
 }
 
 .hud-action img, .menu-corner img {
@@ -818,9 +819,9 @@ button.notice:not(.leaving) {
   top: 0;
   left: 0;
   right: 0;
-  height: 44px;
+  height: 32px;
   box-sizing: border-box;
-  padding: 3px 54px 0 8px;
+  padding: 2px 46px 0 6px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -3388,32 +3389,32 @@ button.notice:not(.leaving) {
   pointer-events: none;
 }
 
-/* ---- Auto-AI, Fog & Weather toggle pills ---- */
+/* ---- Compact upper dock: Auto-AI, Fog, Weather & Quick Tools ---- */
 .hud-ai-toggles {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 50px);
-  right: 8px;
-  left: 8px;
+  top: calc(env(safe-area-inset-top, 0px) + 36px);
+  right: 6px;
+  left: 6px;
   z-index: 12;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 5px;
+  gap: 3px;
   pointer-events: none;
 }
 .hud-ai-btn {
   pointer-events: auto;
-  height: 26px;
-  padding: 0 9px;
-  border: 2px solid #2f1e0e;
-  border-radius: 13px;
-  background: rgba(68, 49, 30, 0.86);
-  color: #e6d3b1;
+  height: 22px;
+  padding: 0 6px;
+  border: 1.5px solid #2f1e0e;
+  border-radius: 6px;
+  background: rgba(54, 38, 23, 0.88);
+  color: #f0e1c4;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+  letter-spacing: 0.01em;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -3439,6 +3440,33 @@ button.notice:not(.leaving) {
 }
 .hud-ai-btn:active {
   transform: translateY(1px) scale(0.97);
+}
+.hud-custom-weapon {
+  position: relative;
+  border: 2px solid #f59e0b;
+  border-radius: 8px;
+  background: rgba(120, 53, 15, 0.55);
+}
+.hud-custom-weapon .cw-badge {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  font-size: 10px;
+  line-height: 1;
+}
+.hud-custom-weapon .cw-name {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  font-size: 8px;
+  font-weight: 800;
+  color: #fef3c7;
+  text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
 }
 
 /* ---- 2-Player Online Lobby & Weapon Forge ---- */

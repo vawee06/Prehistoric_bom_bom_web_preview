@@ -568,19 +568,66 @@ export function attachTouchControls(
       const anchor = map.boxStart!;
       cancelBox();
       if (canBox()) {
-        // Preview never edits a saved row. Keep the old selection on an empty
-        // drag and keep even a one-person box in the temporary list.
-        const ids = inBox(runtime, anchor, end);
+        // Preview never edits a saved row. With Shift held, click toggles a unit
+        // in the temporary selection and drag merges newly boxed units in.
+        const isTinyClick = Math.hypot(event.clientX - g.sx, event.clientY - g.sy) <= DRAG_PX;
+        const shiftAdd = event.shiftKey;
+        const teamMin = runtime.multiplayerActive && runtime.multiplayerTeam === 1 ? 51 : 1;
+        const teamMax = runtime.multiplayerActive && runtime.multiplayerTeam === 1 ? 100 : 50;
+        const currentIds = new Set<number>();
+        if (shiftAdd) {
+          if (game.selectionGroup === 4) {
+            for (const existing of runtime.mainArrays.aByte[4]) {
+              if (existing >= teamMin && existing <= teamMax && (runtime.denseState[UNIT_HP + existing] ?? 0) > 0) {
+                currentIds.add(existing);
+              }
+            }
+          } else if (game.selectedId >= teamMin && game.selectedId <= teamMax && (runtime.denseState[UNIT_HP + game.selectedId] ?? 0) > 0) {
+            currentIds.add(game.selectedId);
+          }
+        }
+
+        let ids: number[] = [];
+        if (shiftAdd && isTinyClick) {
+          const hit = runtime.gridC[anchor.y]?.[anchor.x] ?? 0;
+          if (hit >= teamMin && hit <= teamMax && (runtime.denseState[UNIT_HP + hit] ?? 0) > 0) {
+            if (currentIds.has(hit)) currentIds.delete(hit);
+            else currentIds.add(hit);
+            ids = Array.from(currentIds);
+          } else {
+            ids = Array.from(currentIds);
+          }
+        } else {
+          const boxed = inBox(runtime, anchor, end);
+          if (shiftAdd) {
+            for (const id of boxed) currentIds.add(id);
+            ids = Array.from(currentIds);
+          } else {
+            ids = boxed;
+          }
+        }
+
         if (ids.length && closeToMap()) {
           const row = runtime.mainArrays.aByte[4];
+          for (const prev of row) {
+            if (prev > 0 && runtime.denseState[UNIT_SELECTION + prev] === 4) {
+              runtime.denseState[UNIT_SELECTION + prev] = 0;
+            }
+          }
           row.fill(0);
-          row.set(ids);
-          for (const id of ids) runtime.denseState[UNIT_SELECTION + id] = 4;
+          row.set(ids.slice(0, row.length));
+          for (const id of ids.slice(0, row.length)) runtime.denseState[UNIT_SELECTION + id] = 4;
           game.selectedId = game.kByte = 0;
           game.selectionGroup = 4;
           game.barMode = 1;
           runtime.runSelectionFlagsRefresh(true, true, false, false);
           freshBox = true;
+        } else if (shiftAdd && isTinyClick && ids.length === 0) {
+          const row = runtime.mainArrays.aByte[4];
+          row.fill(0);
+          game.selectedId = game.kByte = 0;
+          game.selectionGroup = 0;
+          game.barMode = 0;
         }
       }
       refresh();
