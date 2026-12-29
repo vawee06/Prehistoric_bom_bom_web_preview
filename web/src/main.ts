@@ -21,6 +21,7 @@ import { PixiMap } from "./render/PixiMap";
 import { autoAi } from "./sim/tribe/AutoAi";
 import { weatherEffects } from "./sim/tribe/WeatherEffects";
 import { customWeaponEffects } from "./sim/tribe/CustomWeaponEffects";
+import { villagerJobs } from "./sim/tribe/VillagerJobs";
 // The Chinese strings; docs/translation-zh-CN.json is their single source.
 import zhTranslation from "../../docs/translation-zh-CN.json";
 
@@ -143,6 +144,7 @@ function tick(): void {
   autoAi.step(runtime);
   weatherEffects.step(runtime);
   customWeaponEffects.step(runtime);
+  villagerJobs.step(runtime);
   touch.afterStep();
   runtime.input.endTick();
   keys.endTick();

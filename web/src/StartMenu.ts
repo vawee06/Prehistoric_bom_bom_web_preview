@@ -11,6 +11,8 @@ import type { PeerSession } from "./multiplayer/PeerSession";
 import { weatherEffects } from "./sim/tribe/WeatherEffects";
 import { openWeaponForge } from "./editor/WeaponForge";
 import { customWeaponEffects } from "./sim/tribe/CustomWeaponEffects";
+import { openSaveSlotsModal } from "./ui/SaveSlotsModal";
+import { villagerJobs } from "./sim/tribe/VillagerJobs";
 
 /**
  * The start-up picture and the start menus (round 4, user 2026-10-22; design: canvas artboard
@@ -171,6 +173,7 @@ export function attachStartMenu(
   let closeEditor: (() => void) | null = null;
   let closeLobby: (() => void) | null = null;
   let closeForge: (() => void) | null = null;
+  let closeSaves: (() => void) | null = null;
   let activePeer: PeerSession | null = null;
   let pendingGuestFocus = false;
   const start = (resume: boolean, map = 0, keepCustom = false, isMultiplayer = false) => {
@@ -184,6 +187,7 @@ export function attachStartMenu(
     }
     weatherEffects.reset();
     customWeaponEffects.reset();
+    villagerJobs.reset();
     history.length = 0;
     pending = { custom, resume, difficulty, map };
     loadingStart = performance.now();
@@ -358,7 +362,20 @@ export function attachStartMenu(
           },
         });
       });
-      layer.append(group("start-menu-actions", mpBtn, weaponBtn));
+      const savesBtn = button("start-saves-btn", "saves.title", "💾 Saves", () => {
+        closeSaves?.();
+        closeSaves = openSaveSlotsModal(app, runtime, {
+          allowSave: false,
+          onLoaded() {
+            closeSaves = null;
+            show(null);
+          },
+          onClose() {
+            closeSaves = null;
+          },
+        });
+      });
+      layer.append(group("start-menu-actions", mpBtn, weaponBtn, savesBtn));
     }
     else if (next === "mode") layer.append(group("start-options", item("continue", () => start(true)), item("newgame", () => go("question"))));
     else if (next === "question") {
@@ -466,5 +483,5 @@ export function attachStartMenu(
   }
 
   show("splash");
-  return { update, covers: () => page !== null || closeEditor !== null || closeLobby !== null || closeForge !== null };
+  return { update, covers: () => page !== null || closeEditor !== null || closeLobby !== null || closeForge !== null || closeSaves !== null };
 }

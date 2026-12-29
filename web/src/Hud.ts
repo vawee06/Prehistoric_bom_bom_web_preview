@@ -13,6 +13,9 @@ import { attachMiniMap } from "./MiniMap";
 import { hdArt } from "./render/HdArt";
 import { autoAi } from "./sim/tribe/AutoAi";
 import { attachWeather } from "./render/Weather";
+import { openVillagerRosterModal } from "./ui/VillagerRosterModal";
+import { openSaveSlotsModal } from "./ui/SaveSlotsModal";
+import { openWeaponForge } from "./editor/WeaponForge";
 
 /** The round-3 UI's pictures (scripts/import-hd.mjs copies them from design/). */
 const UI = "hd/ui/";
@@ -164,7 +167,45 @@ export function attachHud(
     syncWeather();
   });
   syncWeather();
-  aiBar.append(aiUs.button, aiEnemy.button, fogBtn.button, weatherBtn);
+  const rosterBtn = document.createElement("button");
+  rosterBtn.type = "button";
+  rosterBtn.className = "hud-ai-btn roster";
+  rosterBtn.textContent = "👥 Villagers";
+  let closeRoster: (() => void) | null = null;
+  rosterBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeRoster?.();
+    closeRoster = openVillagerRosterModal(app, runtime, () => { closeRoster = null; });
+  });
+
+  const savesHudBtn = document.createElement("button");
+  savesHudBtn.type = "button";
+  savesHudBtn.className = "hud-ai-btn saves";
+  savesHudBtn.textContent = "💾 Saves";
+  let closeSavesHud: (() => void) | null = null;
+  savesHudBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeSavesHud?.();
+    closeSavesHud = openSaveSlotsModal(app, runtime, {
+      allowSave: true,
+      onClose() { closeSavesHud = null; },
+    });
+  });
+
+  const forgeHudBtn = document.createElement("button");
+  forgeHudBtn.type = "button";
+  forgeHudBtn.className = "hud-ai-btn forge";
+  forgeHudBtn.textContent = "⚒ Weapons";
+  let closeForgeHud: (() => void) | null = null;
+  forgeHudBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeForgeHud?.();
+    closeForgeHud = openWeaponForge(app, {
+      onClose() { closeForgeHud = null; },
+    });
+  });
+
+  aiBar.append(aiUs.button, aiEnemy.button, fogBtn.button, weatherBtn, rosterBtn, savesHudBtn, forgeHudBtn);
 
   // The vine links hang in front of the foliage, behind the pause button.
   hud.append(menuShade, menuList, bar, aiBar, menuButton);
@@ -1136,6 +1177,8 @@ export function attachHud(
         aiEnemy.button.hidden = mp;
         fogBtn.button.hidden = mp;
         fogBtn.button.disabled = mp;
+        savesHudBtn.hidden = mp;
+        forgeHudBtn.hidden = mp;
         if (!mp) { aiUs.sync(); aiEnemy.sync(); fogBtn.sync(); }
         weatherBtn.disabled = mp;
         if (mp) {

@@ -3451,22 +3451,25 @@ button.notice:not(.leaving) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  flex-wrap: nowrap;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: min(94vw, 520px);
+  width: max-content;
 }
 .start-menu .start-mp-btn,
-.start-menu .start-weapon-btn {
+.start-menu .start-weapon-btn,
+.start-menu .start-saves-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 46px;
-  padding: 0 22px;
+  height: 44px;
+  padding: 0 18px;
   border: 3px solid #2f1e0e;
   border-radius: 12px;
   color: #fff;
   font-weight: 800;
-  font-size: 15px;
-  letter-spacing: 0.03em;
+  font-size: 14px;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
   cursor: pointer;
@@ -3479,8 +3482,13 @@ button.notice:not(.leaving) {
   background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
   box-shadow: 0 4px 0 #78350f, 0 8px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
+.start-menu .start-saves-btn {
+  background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+  box-shadow: 0 4px 0 #064e3b, 0 8px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
 .start-menu .start-mp-btn:active,
-.start-menu .start-weapon-btn:active {
+.start-menu .start-weapon-btn:active,
+.start-menu .start-saves-btn:active {
   transform: translateY(2px);
 }
 
@@ -3886,4 +3894,257 @@ button.notice:not(.leaving) {
   .wf-hint {
     display: none;
   }
+}
+
+/* ---- Shared Modals (Save Slots & Villager Roster) ---- */
+.pt-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 135;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(12, 8, 4, 0.72);
+  backdrop-filter: blur(2px);
+}
+.pt-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(96vw, 680px);
+  max-height: 90dvh;
+  border: 3px solid #2b1a0b;
+  border-radius: 14px;
+  background: #241b13;
+  color: #f6ecd7;
+  font-family: system-ui, -apple-system, sans-serif;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+.pt-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: linear-gradient(180deg, #6e4e2e 0%, #4a331d 100%);
+  border-bottom: 3px solid #2b1a0b;
+}
+.pt-modal-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #fde68a;
+}
+.pt-modal-status {
+  margin: 0;
+  padding: 6px 14px;
+  background: #14532d;
+  color: #dcfce7;
+  font-size: 12px;
+  font-weight: 700;
+}
+.pt-modal-status.is-error {
+  background: #7f1d1d;
+  color: #fee2e2;
+}
+
+/* Save Slots */
+.ss-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow-y: auto;
+}
+.ss-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid #4b3826;
+  border-radius: 10px;
+  background: #312418;
+  flex-wrap: wrap;
+}
+.ss-card.is-filled {
+  border-color: #16a34a;
+}
+.ss-info {
+  flex: 1;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ss-label-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ss-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #5a4229;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.ss-name-input {
+  flex: 1;
+  min-width: 110px;
+  height: 28px;
+  padding: 0 8px;
+  border: 2px solid #2f1e0e;
+  border-radius: 6px;
+  background: #f5ebd1;
+  color: #2c1d0f;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ss-details {
+  font-size: 11px;
+  color: #d6c3a3;
+}
+.ss-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ss-save-btn {
+  height: 32px;
+  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+}
+.ss-load-btn {
+  height: 32px;
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+}
+.ss-del-btn {
+  height: 32px;
+  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+}
+
+/* Villager Roster & Jobs */
+.vr-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vr-refresh-btn {
+  height: 32px;
+  font-size: 12px;
+}
+.vr-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #2c2117;
+  border-bottom: 2px solid #4a331d;
+}
+.vr-chip {
+  padding: 4px 10px;
+  border: 2px solid #59432d;
+  border-radius: 999px;
+  background: #3a2b1d;
+  color: #f3e6cb;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.vr-chip.is-active {
+  border-color: #f59e0b;
+  background: #78350f;
+  color: #fef3c7;
+}
+.vr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 14px;
+  overflow-y: auto;
+}
+.vr-empty {
+  text-align: center;
+  color: #bda88a;
+  font-size: 13px;
+}
+.vr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border: 2px solid #4b3826;
+  border-radius: 10px;
+  background: #312418;
+}
+.vr-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vr-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.vr-age {
+  font-size: 11px;
+  color: #d6c3a3;
+}
+.vr-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vr-job-select {
+  height: 30px;
+  padding: 0 8px;
+  border: 2px solid #2f1e0e;
+  border-radius: 7px;
+  background: #f5ebd1;
+  color: #2c1d0f;
+  font-size: 12px;
+  font-weight: 700;
+}
+.vr-focus-btn {
+  height: 30px;
+  width: 34px;
+  padding: 0;
+}
+.vr-hp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.vr-hp-lbl {
+  min-width: 72px;
+  color: #e9d5b2;
+}
+.vr-hp-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #1c140e;
+  overflow: hidden;
+  border: 1px solid #4b3826;
+}
+.vr-hp-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.vr-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f3e6cb;
 }
