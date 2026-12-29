@@ -134,7 +134,7 @@ class CustomWeaponEffectsController {
 
   private pushBurst(unitId: number, kind: FxBurst["kind"]): void {
     this.bursts.push({ unitId, kind, createdAt: performance.now() });
-    if (this.bursts.length > 60) this.bursts.shift();
+    if (this.bursts.length > 20) this.bursts.shift();
   }
 
   /**
@@ -174,9 +174,9 @@ class CustomWeaponEffectsController {
       fxEmoji: firstFx ? firstFx.emoji : "",
       fxColor: firstFx ? firstFx.color : "#fde047",
       createdAt: performance.now(),
-      durationMs: Math.max(150, Math.min(360, dist * 55)),
+      durationMs: Math.max(150, Math.min(340, dist * 50)),
     });
-    if (this.projectiles.length > 48) this.projectiles.shift();
+    if (this.projectiles.length > 24) this.projectiles.shift();
   }
 
   /** Equips a forged weapon onto a specific villager, applying its stat bonuses & on-hit effects immediately. */
@@ -304,44 +304,17 @@ class CustomWeaponEffectsController {
       }
     }
 
-    // 3. Detect newly damaged units from this tick's combat:
-    //    - Emit a target-tracking projectile for any ranged throw (so animations always land on the target)
-    //    - Trigger custom weapon bonus damage & on-hit effects when rt.customWeaponsEnabled is ON
+    // 2. Trigger custom weapon bonus damage & on-hit effects when enabled and at least one unit holds a forged weapon.
+    //    (Projectiles are already spawned once per strike by onStrike() in UnitRuntime.ts.)
     const customOn = rt.customWeaponsEnabled !== false;
-    for (let targetId = 1; targetId <= 100; targetId += 1) {
-      const hp = e[UNIT_HP + targetId] ?? 0;
-      const before = this.prevHp[targetId] ?? 0;
-      if (hp > 0 && before > 0 && hp < before) {
-        const dmgTaken = before - hp;
-        const attacker = this.findAttacker(rt, targetId);
-        if (attacker) {
-          const ax = e[UNIT_X + attacker.id] ?? 0;
-          const ay = e[UNIT_Y + attacker.id] ?? 0;
-          const tx = e[UNIT_X + targetId] ?? 0;
-          const ty = e[UNIT_Y + targetId] ?? 0;
-          const dist = Math.hypot(ax - tx, ay - ty);
-          const held = e[UNIT_HELD_ITEM + attacker.id] ?? 9;
-          const isRanged = attacker.weapon?.slot === "ranged" || held === 1 || held === 2 || dist > 1.8;
-          if (isRanged && dist <= 8.5) {
-            const firstFx = customOn && attacker.weapon && attacker.weapon.effects.length > 0
-              ? EFFECT_META[attacker.weapon.effects[0]!.id]
-              : null;
-            this.projectiles.push({
-              id: this.nextProjId++,
-              fromCol: ax + (e[UNIT_OFFSET_X + attacker.id] ?? 0) / 22,
-              fromRow: ay + (e[UNIT_OFFSET_Y + attacker.id] ?? 0) / 16,
-              targetId,
-              lastTargetCol: tx + (e[UNIT_OFFSET_X + targetId] ?? 0) / 22,
-              lastTargetRow: ty + (e[UNIT_OFFSET_Y + targetId] ?? 0) / 16,
-              icon: held === 1 ? "🪨" : "🔱",
-              fxEmoji: firstFx ? firstFx.emoji : "",
-              fxColor: firstFx ? firstFx.color : "#fde047",
-              createdAt: performance.now(),
-              durationMs: Math.max(160, Math.min(380, dist * 55)),
-            });
-            if (this.projectiles.length > 40) this.projectiles.shift();
-          }
-          if (customOn && attacker.weapon) {
+    if (customOn && this.unitWeapon.size > 0) {
+      for (let targetId = 1; targetId <= 100; targetId += 1) {
+        const hp = e[UNIT_HP + targetId] ?? 0;
+        const before = this.prevHp[targetId] ?? 0;
+        if (hp > 0 && before > 0 && hp < before) {
+          const dmgTaken = before - hp;
+          const attacker = this.findAttacker(rt, targetId);
+          if (attacker && attacker.weapon) {
             this.applyOnHit(rt, attacker.id, targetId, dmgTaken, attacker.weapon, tick);
           }
         }
