@@ -68,8 +68,10 @@ export interface PeerSessionEvents {
 export class PeerSession {
   role: PeerRole | null = null;
   state: ConnectionState = "idle";
+  transport: "webrtc" | "lan" = "webrtc";
   private pc: RTCPeerConnection | null = null;
   private channel: RTCDataChannel | null = null;
+  private ws: WebSocket | null = null;
 
   constructor(private events: PeerSessionEvents) {}
 
@@ -82,10 +84,41 @@ export class PeerSession {
     this.events.onState(next, detail);
   }
 
-  private setupConnection(role: PeerRole): RTCPeerConnection {
+  private dispatchIncoming(msg: MultiplayerMessage): void {
+    if (msg.type === "ping") {
+      this.send({ type: "pong", ts: msg.ts });
+      return;
+    }
+    this.events.onMessage(msg);
+  }
+
+  /** Attach an active WiFi LAN lobby WebSocket for zero-copy-paste gameplay relay. */
+  attachLanSocket(ws: WebSocket, role: PeerRole, connected = false): void {
     this.close();
+    this.transport = "lan";
     this.role = role;
-    const pc = new RTCPeerConnection({ iceServers: STUN_SERVERS });
+    this.ws = ws;
+    if (connected) this.setState("connected");
+    else this.setState("waiting");
+  }
+
+  /** Forward a relayed game message received on the attached LAN WebSocket. */
+  receiveLanMessage(msg: MultiplayerMessage): void {
+    if (this.transport !== "lan") return;
+    this.dispatchIncoming(msg);
+  }
+
+  /** Update LAN session connection state when a peer joins or leaves. */
+  setLanState(next: ConnectionState, detail?: string): void {
+    if (this.transport !== "lan") return;
+    this.setState(next, detail);
+  }
+
+  private setupConnection(role: PeerRole, lanOnly = false): RTCPeerConnection {
+    this.close();
+    this.transport = "webrtc";
+    this.role = role;
+    const pc = new RTCPeerConnection({ iceServers: lanOnly ? [] : STUN_SERVERS });
     this.pc = pc;
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "connected") this.setState("connected");
@@ -104,11 +137,7 @@ export class PeerSession {
     dc.onmessage = (event) => {
       try {
         const msg = JSON.parse(String(event.data)) as MultiplayerMessage;
-        if (msg.type === "ping") {
-          this.send({ type: "pong", ts: msg.ts });
-          return;
-        }
-        this.events.onMessage(msg);
+        this.dispatchIncoming(msg);
       } catch {
         // Ignore malformed packets.
       }
@@ -116,8 +145,8 @@ export class PeerSession {
   }
 
   /** Host step 1: create an invite code to share with Player 2. */
-  async createInvite(): Promise<string> {
-    const pc = this.setupConnection("host");
+  async createInvite(lanOnly = false): Promise<string> {
+    const pc = this.setupConnection("host", lanOnly);
     this.setState("gathering");
     const dc = pc.createDataChannel("pt-game", { ordered: true });
     this.attachChannel(dc);
@@ -129,12 +158,12 @@ export class PeerSession {
   }
 
   /** Guest step 1: accept Host's invite code and return a reply code to send back. */
-  async acceptInvite(inviteCode: string): Promise<string> {
+  async acceptInvite(inviteCode: string, lanOnly = false): Promise<string> {
     const offer = decodeCode<RTCSessionDescriptionInit>(inviteCode);
     if (!offer || offer.type !== "offer" || !offer.sdp) {
       throw new Error("Invalid invite code");
     }
-    const pc = this.setupConnection("guest");
+    const pc = this.setupConnection("guest", lanOnly);
     this.setState("gathering");
     pc.ondatachannel = (event) => this.attachChannel(event.channel);
     await pc.setRemoteDescription(offer);
@@ -157,6 +186,15 @@ export class PeerSession {
   }
 
   send(msg: MultiplayerMessage): boolean {
+    if (this.transport === "lan") {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+      try {
+        this.ws.send(JSON.stringify({ type: "relay", msg }));
+        return true;
+      } catch {
+        return false;
+      }
+    }
     if (!this.channel || this.channel.readyState !== "open") return false;
     try {
       this.channel.send(JSON.stringify(msg));
@@ -167,6 +205,15 @@ export class PeerSession {
   }
 
   close(): void {
+    if (this.ws) {
+      try {
+        if (this.ws.readyState === WebSocket.OPEN) {
+          this.ws.send(JSON.stringify({ type: "leave" }));
+        }
+        this.ws.close();
+      } catch { /* ignore */ }
+      this.ws = null;
+    }
     try { this.channel?.close(); } catch { /* ignore */ }
     try { this.pc?.close(); } catch { /* ignore */ }
     this.channel = null;

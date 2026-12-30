@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "lan": "node scripts/lan-server.mjs",
     "oracle": "node scripts/oracle-all.mjs",
     "test": "node scripts/test-all.mjs",
     "test:codec": "node scripts/verify-rms-codec.mjs",
