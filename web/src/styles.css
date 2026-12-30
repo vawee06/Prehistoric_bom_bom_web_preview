@@ -3856,6 +3856,50 @@ button.notice:not(.leaving) {
   text-align: center;
   color: #fca5a5;
 }
+.mp-invite-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 2px solid #86efac;
+  border-radius: 10px;
+  background: rgba(22, 101, 52, 0.45);
+  color: #fff6df;
+  font-size: 12px;
+  text-align: center;
+}
+.mp-invite-text span {
+  color: #fde68a;
+  font-size: 11px;
+}
+.mp-invite-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.mp-invite-actions .mp-primary-btn,
+.mp-invite-actions .mp-small-btn {
+  height: 34px;
+}
+.mp-player-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.mp-player-badge.is-available {
+  background: rgba(34, 197, 94, 0.22);
+  color: #86efac;
+}
+.mp-player-badge.is-in-room {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+.mp-player-badge.is-playing {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
 
 /* ---- Full-screen Weapon Forge ---- */
 .weapon-forge {

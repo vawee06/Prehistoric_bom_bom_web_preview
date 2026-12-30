@@ -185,6 +185,23 @@ function getRoomList() {
   return list;
 }
 
+function getPlayerList() {
+  const list = [];
+  for (const client of clients.values()) {
+    let status = "available";
+    if (client.roomId) {
+      const room = rooms.get(client.roomId);
+      status = room && room.status === "playing" ? "playing" : "in-room";
+    }
+    list.push({
+      id: client.id,
+      name: client.name || "Player",
+      status,
+    });
+  }
+  return list;
+}
+
 function sendJson(client, obj) {
   if (!client || client.socket.destroyed) return false;
   try {
@@ -199,6 +216,14 @@ function broadcastRooms() {
   const payload = { type: "rooms", rooms: getRoomList() };
   for (const client of clients.values()) {
     sendJson(client, payload);
+  }
+  broadcastPlayers();
+}
+
+function broadcastPlayers() {
+  const list = getPlayerList();
+  for (const client of clients.values()) {
+    sendJson(client, { type: "players", selfId: client.id, players: list });
   }
 }
 
@@ -242,11 +267,13 @@ function handleClientMessage(client, data) {
     case "hello": {
       client.name = sanitizeText(data.name, client.name || "Player", 24);
       sendJson(client, { type: "rooms", rooms: getRoomList() });
+      broadcastPlayers();
       break;
     }
 
     case "list": {
       sendJson(client, { type: "rooms", rooms: getRoomList() });
+      sendJson(client, { type: "players", selfId: client.id, players: getPlayerList() });
       break;
     }
 
@@ -340,6 +367,103 @@ function handleClientMessage(client, data) {
         sendJson(host, { type: "peer-joined", peerName: client.name });
       }
       broadcastRooms();
+      break;
+    }
+
+    case "invite": {
+      const targetId = typeof data.targetId === "string" ? data.targetId : "";
+      const target = clients.get(targetId);
+      if (!target || target.id === client.id) {
+        sendJson(client, { type: "error", code: "player_offline", message: "That player is no longer online." });
+        return;
+      }
+      if (data.hostName || data.name) {
+        client.name = sanitizeText(data.hostName ?? data.name, client.name || "Player", 24);
+      }
+      // Ensure host has an open waiting room for this invite
+      let room = client.roomId ? rooms.get(client.roomId) : null;
+      if (!room || room.hostClientId !== client.id) {
+        leaveRoom(client, true);
+        const roomId = crypto.randomBytes(4).toString("hex");
+        room = {
+          id: roomId,
+          name: sanitizeText(data.roomName, `${client.name}'s Match`, 36),
+          hostName: client.name,
+          isPrivate: true,
+          passwordSalt: "",
+          passwordHash: "",
+          hostClientId: client.id,
+          guestClientId: null,
+          status: "waiting",
+          createdAt: Date.now(),
+        };
+        rooms.set(roomId, room);
+        client.roomId = roomId;
+      } else if (room.guestClientId) {
+        sendJson(client, { type: "error", code: "full", message: "Your room already has 2 players." });
+        return;
+      }
+      const roomSummary = {
+        id: room.id,
+        name: room.name,
+        hostName: room.hostName,
+        isPrivate: room.isPrivate,
+        playerCount: room.guestClientId ? 2 : 1,
+        maxPlayers: 2,
+        status: room.status,
+      };
+      sendJson(client, { type: "invite-sent", targetId: target.id, targetName: target.name, room: roomSummary });
+      sendJson(target, {
+        type: "invited",
+        fromId: client.id,
+        fromName: client.name,
+        roomId: room.id,
+        roomName: room.name,
+      });
+      broadcastRooms();
+      break;
+    }
+
+    case "invite-accept": {
+      const roomId = typeof data.roomId === "string" ? data.roomId : "";
+      const room = rooms.get(roomId);
+      if (!room) {
+        sendJson(client, { type: "error", code: "not_found", message: "That invite has expired or room closed." });
+        return;
+      }
+      if (room.guestClientId && room.guestClientId !== client.id) {
+        sendJson(client, { type: "error", code: "full", message: "Someone else already joined that match." });
+        return;
+      }
+      leaveRoom(client, true);
+      client.name = sanitizeText(data.name, client.name || "Player 2", 24);
+      room.guestClientId = client.id;
+      client.roomId = room.id;
+      const summary = {
+        id: room.id,
+        name: room.name,
+        hostName: room.hostName,
+        isPrivate: room.isPrivate,
+        playerCount: 2,
+        maxPlayers: 2,
+        status: room.status,
+      };
+      sendJson(client, { type: "joined", room: summary });
+      const host = clients.get(room.hostClientId);
+      if (host) {
+        sendJson(host, { type: "peer-joined", peerName: client.name });
+      }
+      broadcastRooms();
+      break;
+    }
+
+    case "invite-decline": {
+      const fromId = typeof data.fromId === "string" ? data.fromId : "";
+      const host = clients.get(fromId);
+      const declinerName = sanitizeText(data.name, client.name || "Player", 24);
+      if (host) {
+        sendJson(host, { type: "invite-declined", byName: declinerName });
+      }
       break;
     }
 
@@ -458,6 +582,7 @@ server.on("upgrade", (req, socket) => {
   let fragOpcode = 0;
 
   sendJson(client, { type: "rooms", rooms: getRoomList() });
+  broadcastPlayers();
 
   socket.on("data", (chunk) => {
     buffer = Buffer.concat([buffer, chunk]);
@@ -522,6 +647,7 @@ server.on("upgrade", (req, socket) => {
     if (!clients.has(clientId)) return;
     clients.delete(clientId);
     leaveRoom(client, true);
+    broadcastPlayers();
   };
 
   socket.on("close", cleanup);

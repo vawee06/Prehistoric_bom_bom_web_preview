@@ -17,6 +17,19 @@ interface LanRoomSummary {
   status: "waiting" | "playing";
 }
 
+interface LanPlayerSummary {
+  id: string;
+  name: string;
+  status: "available" | "in-room" | "playing";
+}
+
+interface IncomingInvite {
+  fromId: string;
+  fromName: string;
+  roomId: string;
+  roomName: string;
+}
+
 function getSavedName(): string {
   try {
     const v = localStorage.getItem("pt.mpName")?.trim();
@@ -76,6 +89,10 @@ export function openMultiplayerLobby(host: HTMLElement, callbacks: MultiplayerLo
   let roomPrivate = false;
   let roomPassword = "";
   let rooms: LanRoomSummary[] = [];
+  let players: LanPlayerSummary[] = [];
+  let selfId = "";
+  let incomingInvite: IncomingInvite | null = null;
+  let nameSyncTimer = 0;
   let activeRoom: LanRoomSummary | null = null;
   let peerName = "";
   let passwordPromptRoomId: string | null = null;
@@ -190,6 +207,33 @@ export function openMultiplayerLobby(host: HTMLElement, callbacks: MultiplayerLo
 
       if (data.type === "rooms" && Array.isArray(data.rooms)) {
         rooms = data.rooms as LanRoomSummary[];
+        if (document.activeElement?.getAttribute("data-mp-keepfocus") !== "1") render();
+      } else if (data.type === "players" && Array.isArray(data.players)) {
+        if (typeof data.selfId === "string") selfId = data.selfId;
+        players = data.players as LanPlayerSummary[];
+        if (document.activeElement?.getAttribute("data-mp-keepfocus") !== "1") render();
+      } else if (data.type === "invited" && typeof data.roomId === "string") {
+        incomingInvite = {
+          fromId: typeof data.fromId === "string" ? data.fromId : "",
+          fromName: typeof data.fromName === "string" ? data.fromName : "Player",
+          roomId: data.roomId,
+          roomName: typeof data.roomName === "string" ? data.roomName : "2P Match",
+        };
+        mode = "lan";
+        render();
+      } else if (data.type === "invite-sent" && data.room) {
+        activeRoom = data.room as LanRoomSummary;
+        const targetName = typeof data.targetName === "string" ? data.targetName : "Player";
+        peerName = "";
+        connected = false;
+        session.attachLanSocket(ws, "host", false);
+        view = "lan-waiting";
+        statusText = `Invited ${targetName}! Waiting for them to accept...`;
+        lanError = "";
+        render();
+      } else if (data.type === "invite-declined") {
+        const byName = typeof data.byName === "string" ? data.byName : "Player";
+        statusText = `${byName} declined the invite.`;
         render();
       } else if (data.type === "created" && data.room) {
         activeRoom = data.room as LanRoomSummary;
@@ -202,6 +246,7 @@ export function openMultiplayerLobby(host: HTMLElement, callbacks: MultiplayerLo
         render();
       } else if (data.type === "joined" && data.room) {
         activeRoom = data.room as LanRoomSummary;
+        incomingInvite = null;
         passwordPromptRoomId = null;
         joinPassword = "";
         connected = true;
@@ -537,17 +582,59 @@ export function openMultiplayerLobby(host: HTMLElement, callbacks: MultiplayerLo
       return;
     }
 
-    // Default LAN lobby view: Your name + Host button + live room list
+    if (incomingInvite) {
+      const inv = incomingInvite;
+      const banner = document.createElement("div");
+      banner.className = "mp-invite-banner";
+      const txt = document.createElement("div");
+      txt.className = "mp-invite-text";
+      txt.innerHTML = `<strong>${escapeHtml(inv.fromName)}</strong> invited you to play!<br><span>${escapeHtml(inv.roomName)}</span>`;
+      const btns = document.createElement("div");
+      btns.className = "mp-invite-actions";
+      btns.append(
+        makeBtn("mp-primary-btn", "Accept", () => {
+          saveName(playerName);
+          sendLan({
+            type: "invite-accept",
+            roomId: inv.roomId,
+            fromId: inv.fromId,
+            name: playerName.trim() || "Player 2",
+          });
+        }),
+        makeBtn("mp-small-btn", "Decline", () => {
+          incomingInvite = null;
+          sendLan({
+            type: "invite-decline",
+            fromId: inv.fromId,
+            name: playerName.trim() || "Player",
+          });
+          render();
+        }),
+      );
+      banner.append(txt, btns);
+      card.append(banner);
+    }
+
+    // Default LAN lobby view: Your name + Host button + available players + live room list
     const nameRow = document.createElement("div");
     nameRow.className = "mp-inline-row";
     const nameLbl = document.createElement("span");
     nameLbl.className = "mp-label";
     nameLbl.textContent = "Name:";
-    const nameInp = makeInput("Your name", playerName);
+    const nameInp = makeInput("Your name (e.g. Dad, Mom)", playerName);
     nameInp.maxLength = 24;
+    nameInp.setAttribute("data-mp-keepfocus", "1");
     nameInp.addEventListener("input", () => {
       playerName = nameInp.value;
       saveName(playerName);
+      window.clearTimeout(nameSyncTimer);
+      nameSyncTimer = window.setTimeout(() => {
+        sendLan({ type: "hello", name: playerName.trim() || "Player" });
+      }, 300);
+    });
+    nameInp.addEventListener("blur", () => {
+      window.clearTimeout(nameSyncTimer);
+      sendLan({ type: "hello", name: playerName.trim() || "Player" });
     });
     nameRow.append(nameLbl, nameInp);
 
@@ -557,6 +644,59 @@ export function openMultiplayerLobby(host: HTMLElement, callbacks: MultiplayerLo
       view = "lan-create";
       render();
     });
+
+    const otherPlayers = players.filter((p) => p.id !== selfId);
+    const playersHeader = document.createElement("div");
+    playersHeader.className = "mp-list-header";
+    const playersTitle = document.createElement("span");
+    playersTitle.className = "mp-label";
+    playersTitle.textContent = `Players on WiFi (${otherPlayers.length})`;
+    const pRefreshBtn = makeBtn("mp-tiny-btn", "↻", () => {
+      sendLan({ type: "list" });
+    });
+    playersHeader.append(playersTitle, pRefreshBtn);
+
+    const playersWrap = document.createElement("div");
+    playersWrap.className = "mp-room-list";
+    if (otherPlayers.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "mp-room-empty";
+      empty.textContent = "Open this WiFi link on phones or tablets to see family & friends here!";
+      playersWrap.append(empty);
+    } else {
+      for (const p of otherPlayers) {
+        const row = document.createElement("div");
+        row.className = "mp-room-item";
+        const top = document.createElement("div");
+        top.className = "mp-room-top";
+        const meta = document.createElement("div");
+        meta.className = "mp-room-meta";
+        const nm = document.createElement("div");
+        nm.className = "mp-room-name";
+        nm.textContent = p.name;
+        const badgeText = p.status === "available" ? "Available" : p.status === "in-room" ? "In Lobby" : "In Game";
+        const sub = document.createElement("div");
+        sub.className = "mp-room-sub";
+        sub.innerHTML = `<span class="mp-player-badge is-${p.status}">${badgeText}</span>`;
+        meta.append(nm, sub);
+        const canInvite = p.status === "available";
+        const invBtn = makeBtn("mp-small-btn", canInvite ? "Invite" : "Busy", () => {
+          saveName(playerName);
+          lanError = "";
+          sendLan({
+            type: "invite",
+            targetId: p.id,
+            hostName: playerName.trim() || "Player",
+            roomName: `${(playerName || "Player").trim()}'s Match`,
+          });
+        }, !canInvite);
+        top.append(meta, invBtn);
+        row.append(top);
+        playersWrap.append(row);
+      }
+    }
+
+    card.append(nameRow, hostBtn, playersHeader, playersWrap);
 
     const listHeader = document.createElement("div");
     listHeader.className = "mp-list-header";
@@ -630,7 +770,7 @@ export function openMultiplayerLobby(host: HTMLElement, callbacks: MultiplayerLo
       }
     }
 
-    card.append(nameRow, hostBtn, listHeader, listWrap);
+    card.append(listHeader, listWrap);
     if (lanError) {
       const err = document.createElement("p");
       err.className = "mp-error";
