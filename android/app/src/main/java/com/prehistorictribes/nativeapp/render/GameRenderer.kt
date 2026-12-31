@@ -30,6 +30,11 @@ class GameRenderer(
     var camY = 120f
     var zoom = 1.25f
 
+    // Real HD sprites (decoded once into compact cached Bitmaps)
+    private val sprites = SpriteLibrary(context)
+    private val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val dstRect = RectF()
+
     // Pre-allocated paints (zero GC churn per frame)
     private val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val fogPaint = Paint()
@@ -215,6 +220,7 @@ class GameRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        sprites.loadAll()
         running = true
         focusOnLocalBase()
         thread = Thread(this, "PT-RenderLoop").also { it.start() }
@@ -284,33 +290,53 @@ class GameRenderer(
         val maxTy = min(engine.mapHeight - 1, ((camY + h / zoom) / ts).toInt() + 1)
 
         synchronized(engine.lock) {
-            // 1. Tilemap (viewport culled)
+            // 1. Tilemap (viewport culled with real HD ground textures)
             for (ty in minTy..maxTy) {
                 for (tx in minTx..maxTx) {
                     val fog = engine.getFog(tx, ty)
+                    val left = tx * ts
+                    val top = ty * ts
                     if (fog == FogState.UNEXPLORED) {
                         fogPaint.color = 0xFF14110E.toInt()
-                        canvas.drawRect(tx * ts, ty * ts, (tx + 1) * ts + 0.5f, (ty + 1) * ts + 0.5f, fogPaint)
+                        canvas.drawRect(left, top, left + ts + 0.5f, top + ts + 0.5f, fogPaint)
                         continue
                     }
                     val tile = engine.getTile(tx, ty)
-                    tilePaint.color = when (tile) {
-                        TileType.GRASS -> if ((tx + ty) % 2 == 0) 0xFF5D8C3E.toInt() else 0xFF548037.toInt()
-                        TileType.FOREST -> 0xFF3E692A.toInt()
-                        TileType.SAND -> if ((tx + ty) % 2 == 0) 0xFFD4B475.toInt() else 0xFFC7A666.toInt()
-                        TileType.WATER -> if (((tx + ty + (engine.gameTime * 1.5f).toInt()) % 2) == 0) 0xFF2B6CB0.toInt() else 0xFF3182CE.toInt()
-                        TileType.ROCK -> 0xFF6B7280.toInt()
-                        TileType.SNOW -> if ((tx + ty) % 2 == 0) 0xFFE2E8F0.toInt() else 0xFFCBD5E1.toInt()
+                    val bmp = when (tile) {
+                        TileType.GRASS -> sprites.groundTileGrass()
+                        TileType.FOREST -> sprites.groundTileForest()
+                        TileType.SAND -> sprites.groundTileSand()
+                        TileType.ROCK -> sprites.groundTileRock()
+                        TileType.WATER -> sprites.groundTileWater()
+                        TileType.SNOW -> null
                     }
-                    canvas.drawRect(tx * ts, ty * ts, (tx + 1) * ts + 0.5f, (ty + 1) * ts + 0.5f, tilePaint)
+                    if (bmp != null) {
+                        dstRect.set(left, top, left + ts + 0.5f, top + ts + 0.5f)
+                        canvas.drawBitmap(bmp, null, dstRect, tilePaint)
+                        if (tile == TileType.WATER && ((tx + ty + (engine.gameTime * 1.6f).toInt()) % 3 == 0)) {
+                            fogPaint.color = 0x2660A5FA
+                            canvas.drawRect(left, top, left + ts + 0.5f, top + ts + 0.5f, fogPaint)
+                        }
+                    } else {
+                        tilePaint.color = when (tile) {
+                            TileType.GRASS -> if ((tx + ty) % 2 == 0) 0xFF5D8C3E.toInt() else 0xFF548037.toInt()
+                            TileType.FOREST -> 0xFF3E692A.toInt()
+                            TileType.SAND -> if ((tx + ty) % 2 == 0) 0xFFD4B475.toInt() else 0xFFC7A666.toInt()
+                            TileType.WATER -> if (((tx + ty + (engine.gameTime * 1.5f).toInt()) % 2) == 0) 0xFF2B6CB0.toInt() else 0xFF3182CE.toInt()
+                            TileType.ROCK -> 0xFF6B7280.toInt()
+                            TileType.SNOW -> if ((tx + ty) % 2 == 0) 0xFFE2E8F0.toInt() else 0xFFCBD5E1.toInt()
+                        }
+                        canvas.drawRect(left, top, left + ts + 0.5f, top + ts + 0.5f, tilePaint)
+                    }
                     if (fog == FogState.EXPLORED) {
                         fogPaint.color = 0x7714110E
-                        canvas.drawRect(tx * ts, ty * ts, (tx + 1) * ts + 0.5f, (ty + 1) * ts + 0.5f, fogPaint)
+                        canvas.drawRect(left, top, left + ts + 0.5f, top + ts + 0.5f, fogPaint)
                     }
                 }
             }
 
-            // 2. Resources (with depletion cooldown indicator)
+            // 2. Resources (real HD sprites + depletion cooldown timer)
+            spritePaint.colorFilter = null
             for (r in engine.resources) {
                 if (r.tileX !in minTx..maxTx || r.tileY !in minTy..maxTy) continue
                 if (engine.getFog(r.tileX, r.tileY) == FogState.UNEXPLORED) continue
@@ -318,96 +344,156 @@ class GameRenderer(
                 val cy = (r.tileY + 0.5f) * ts
                 if (r.amount <= 0) {
                     entityPaint.color = 0xAA3F3F46.toInt()
-                    canvas.drawCircle(cx, cy, 8f, entityPaint)
+                    canvas.drawCircle(cx, cy, 9f, entityPaint)
                     textPaint.color = 0xFFFDE68A.toInt()
                     canvas.drawText("${r.cooldown.toInt()}s", cx, cy + 4f, textPaint)
                 } else {
-                    entityPaint.color = when (r.type) {
-                        ResourceType.FOOD -> 0xFFDC2626.toInt()
-                        ResourceType.WOOD -> 0xFF166534.toInt()
-                        ResourceType.STONE -> 0xFF94A3B8.toInt()
-                        ResourceType.MEAT -> 0xFF92400E.toInt()
+                    val bmp = sprites.resource(r.type)
+                    if (bmp != null) {
+                        dstRect.set(cx - 14f, cy - 14f, cx + 14f, cy + 14f)
+                        canvas.drawBitmap(bmp, null, dstRect, spritePaint)
+                    } else {
+                        entityPaint.color = when (r.type) {
+                            ResourceType.FOOD -> 0xFFDC2626.toInt()
+                            ResourceType.WOOD -> 0xFF166534.toInt()
+                            ResourceType.STONE -> 0xFF94A3B8.toInt()
+                            ResourceType.MEAT -> 0xFF92400E.toInt()
+                        }
+                        canvas.drawCircle(cx, cy, 10f, entityPaint)
                     }
-                    canvas.drawCircle(cx, cy, 10f, entityPaint)
-                    strokePaint.color = 0xFF1F160E.toInt()
-                    strokePaint.strokeWidth = 1.5f
-                    canvas.drawCircle(cx, cy, 10f, strokePaint)
                 }
             }
 
-            // 3. Buildings
+            // 3. Buildings (real HD sprites with team badge + progress/HP bar)
             for (b in engine.buildings) {
                 if (b.tileX + 2 < minTx || b.tileX > maxTx || b.tileY + 2 < minTy || b.tileY > maxTy) continue
                 if (engine.getFog(b.tileX, b.tileY) == FogState.UNEXPLORED && b.team != engine.localTeam) continue
                 val sz = b.type.sizeTiles * ts
                 val bx = b.tileX * ts
                 val by = b.tileY * ts
-                val teamColor = if (b.team == 0) 0xFF2563EB.toInt() else 0xFFDC2626.toInt()
-                entityPaint.color = if (b.isComplete) teamColor else 0xAA92400E.toInt()
-                canvas.drawRoundRect(bx + 3f, by + 3f, bx + sz - 3f, by + sz - 3f, 8f, 8f, entityPaint)
-                strokePaint.color = 0xFF2F1E0E.toInt()
-                strokePaint.strokeWidth = 2.5f
-                canvas.drawRoundRect(bx + 3f, by + 3f, bx + sz - 3f, by + sz - 3f, 8f, 8f, strokePaint)
-                textPaint.color = Color.WHITE
-                canvas.drawText(b.type.shortLabel, bx + sz / 2f, by + sz / 2f + 4f, textPaint)
-                // Building HP/progress bar
+                val teamColor = if (b.team == 0) 0xFF3B82F6.toInt() else 0xFFEF4444.toInt()
+
+                // Subtle ground shadow + team ring
+                entityPaint.color = 0x44000000
+                canvas.drawOval(bx + 4f, by + sz - 12f, bx + sz - 4f, by + sz + 2f, entityPaint)
+                strokePaint.color = teamColor
+                strokePaint.strokeWidth = 2f
+                canvas.drawRoundRect(bx + 2f, by + 2f, bx + sz - 2f, by + sz - 2f, 8f, 8f, strokePaint)
+
+                val bmp = sprites.building(b.type)
+                if (bmp != null) {
+                    spritePaint.alpha = if (b.isComplete) 255 else 155
+                    spritePaint.colorFilter = if (b.isComplete) null else sprites.buildGhostFilter
+                    dstRect.set(bx - 4f, by - 10f, bx + sz + 4f, by + sz + 2f)
+                    canvas.drawBitmap(bmp, null, dstRect, spritePaint)
+                    spritePaint.alpha = 255
+                    spritePaint.colorFilter = null
+                } else {
+                    entityPaint.color = if (b.isComplete) teamColor else 0xAA92400E.toInt()
+                    canvas.drawRoundRect(bx + 3f, by + 3f, bx + sz - 3f, by + sz - 3f, 8f, 8f, entityPaint)
+                    textPaint.color = Color.WHITE
+                    canvas.drawText(b.type.shortLabel, bx + sz / 2f, by + sz / 2f + 4f, textPaint)
+                }
+
+                // Building HP / progress bar
                 val frac = (if (b.isComplete) b.hp.toFloat() / b.maxHp else b.progress).coerceIn(0f, 1f)
                 entityPaint.color = 0xFF111827.toInt()
-                canvas.drawRect(bx + 4f, by - 6f, bx + sz - 4f, by - 1f, entityPaint)
-                entityPaint.color = if (b.isComplete) 0xFF4ADE80.toInt() else 0xFFFACC15.toInt()
-                canvas.drawRect(bx + 4f, by - 6f, bx + 4f + (sz - 8f) * frac, by - 1f, entityPaint)
+                canvas.drawRect(bx + 4f, by - 12f, bx + sz - 4f, by - 7f, entityPaint)
+                entityPaint.color = if (b.isComplete) (if (b.team == 0) 0xFF4ADE80.toInt() else 0xFFF87171.toInt()) else 0xFFFACC15.toInt()
+                canvas.drawRect(bx + 4f, by - 12f, bx + 4f + (sz - 8f) * frac, by - 7f, entityPaint)
             }
 
-            // 4. Units (both teams show HP bars!)
+            // 4. Units (real HD villager portraits + weapon sprites + HP bars on BOTH teams)
             for (u in engine.units) {
                 val tx = (u.x / ts).toInt()
                 val ty = (u.y / ts).toInt()
                 if (tx !in minTx..maxTx || ty !in minTy..maxTy) continue
                 if (u.team != engine.localTeam && engine.getFog(tx, ty) != FogState.VISIBLE) continue
 
-                val bob = sin(u.animPhase) * 1.6f
+                val bob = sin(u.animPhase) * 1.8f
+                // Ground shadow
+                entityPaint.color = 0x55000000
+                canvas.drawOval(u.x - 10f, u.y + 6f, u.x + 10f, u.y + 13f, entityPaint)
+
                 // Selection ring
                 if (u.selected) {
                     strokePaint.color = 0xFF86EFAC.toInt()
-                    strokePaint.strokeWidth = 2.5f
-                    canvas.drawCircle(u.x, u.y, 13f, strokePaint)
+                    strokePaint.strokeWidth = 2.6f
+                    canvas.drawCircle(u.x, u.y + 2f, 15f, strokePaint)
                 }
                 // Status aura (flame/frost/stun/poison)
                 if (u.burnTimer > 0f || u.frostTimer > 0f || u.stunTimer > 0f || u.poisonTimer > 0f) {
                     entityPaint.color = when {
-                        u.stunTimer > 0f -> 0x55FDE047
-                        u.burnTimer > 0f -> 0x55FB923C
-                        u.frostTimer > 0f -> 0x5567E8F9
-                        else -> 0x5586EFAC
+                        u.stunTimer > 0f -> 0x66FDE047
+                        u.burnTimer > 0f -> 0x66FB923C
+                        u.frostTimer > 0f -> 0x6667E8F9
+                        else -> 0x6686EFAC
                     }
-                    canvas.drawCircle(u.x, u.y + bob, 14f, entityPaint)
+                    canvas.drawCircle(u.x, u.y + bob, 16f, entityPaint)
                 }
-                // Body
-                entityPaint.color = if (u.team == 0) 0xFF3B82F6.toInt() else 0xFFEF4444.toInt()
-                canvas.drawCircle(u.x, u.y + bob, 9f, entityPaint)
-                // Head
-                entityPaint.color = 0xFFFDE68A.toInt()
-                canvas.drawCircle(u.x, u.y - 6f + bob, 5f, entityPaint)
-                // Weapon dot if equipped
+
+                // Team ring under villager
+                strokePaint.color = if (u.team == 0) 0xFF3B82F6.toInt() else 0xFFEF4444.toInt()
+                strokePaint.strokeWidth = 2f
+                canvas.drawCircle(u.x, u.y + 5f, 11f, strokePaint)
+
+                val bmp = sprites.villager(u.id, u.weaponId != null)
+                if (bmp != null) {
+                    spritePaint.colorFilter = if (u.team == 0) sprites.team0TintFilter else sprites.team1TintFilter
+                    dstRect.set(u.x - 13f, u.y - 16f + bob, u.x + 13f, u.y + 10f + bob)
+                    canvas.drawBitmap(bmp, null, dstRect, spritePaint)
+                    spritePaint.colorFilter = null
+                } else {
+                    entityPaint.color = if (u.team == 0) 0xFF3B82F6.toInt() else 0xFFEF4444.toInt()
+                    canvas.drawCircle(u.x, u.y + bob, 9f, entityPaint)
+                    entityPaint.color = 0xFFFDE68A.toInt()
+                    canvas.drawCircle(u.x, u.y - 6f + bob, 5f, entityPaint)
+                }
+
+                // Real weapon sprite + effect glow when armed
                 if (u.weaponId != null) {
-                    entityPaint.color = u.weaponEffect.colorHex
-                    canvas.drawCircle(u.x + 8f, u.y - 1f + bob, 3.5f, entityPaint)
+                    val wBmp = sprites.weapon(if (u.isRanged) WeaponBase.SPEAR else WeaponBase.CLUB)
+                    if (wBmp != null) {
+                        if (u.weaponEffect != WeaponEffect.NONE) {
+                            entityPaint.color = (u.weaponEffect.colorHex and 0x00FFFFFF) or (0x66 shl 24)
+                            canvas.drawCircle(u.x + 11f, u.y - 2f + bob, 6.5f, entityPaint)
+                        }
+                        dstRect.set(u.x + 4f, u.y - 12f + bob, u.x + 19f, u.y + 4f + bob)
+                        canvas.drawBitmap(wBmp, null, dstRect, spritePaint)
+                    } else {
+                        entityPaint.color = u.weaponEffect.colorHex
+                        canvas.drawCircle(u.x + 9f, u.y - 1f + bob, 3.8f, entityPaint)
+                    }
                 }
+
                 // HP bar for BOTH teams
                 val hpFrac = (u.hp / u.maxHp).coerceIn(0f, 1f)
                 entityPaint.color = 0xFF111827.toInt()
-                canvas.drawRect(u.x - 10f, u.y - 16f, u.x + 10f, u.y - 12.5f, entityPaint)
+                canvas.drawRect(u.x - 11f, u.y - 22f, u.x + 11f, u.y - 18f, entityPaint)
                 entityPaint.color = if (u.team == 0) 0xFF4ADE80.toInt() else 0xFFF87171.toInt()
-                canvas.drawRect(u.x - 10f, u.y - 16f, u.x - 10f + 20f * hpFrac, u.y - 12.5f, entityPaint)
+                canvas.drawRect(u.x - 11f, u.y - 22f, u.x - 11f + 22f * hpFrac, u.y - 18f, entityPaint)
             }
 
-            // 5. Projectiles (parabolic arc)
+            // 5. Projectiles (real spear sprite rotated along parabolic arc)
             for (p in engine.projectiles) {
                 val t = p.progress.coerceIn(0f, 1f)
                 val px = p.startX + (p.endX - p.startX) * t
                 val py = p.startY + (p.endY - p.startY) * t - sin(t * PI.toFloat()) * 22f
-                entityPaint.color = p.color
-                canvas.drawCircle(px, py, 4.5f, entityPaint)
+                val wBmp = sprites.weapon(WeaponBase.SPEAR)
+                if (wBmp != null) {
+                    val angle = Math.toDegrees(atan2((p.endY - p.startY).toDouble(), (p.endX - p.startX).toDouble())).toFloat()
+                    canvas.save()
+                    canvas.translate(px, py)
+                    canvas.rotate(angle)
+                    entityPaint.color = (p.color and 0x00FFFFFF) or (0x66 shl 24)
+                    canvas.drawCircle(0f, 0f, 7f, entityPaint)
+                    dstRect.set(-9f, -9f, 9f, 9f)
+                    canvas.drawBitmap(wBmp, null, dstRect, spritePaint)
+                    canvas.restore()
+                } else {
+                    entityPaint.color = p.color
+                    canvas.drawCircle(px, py, 4.5f, entityPaint)
+                }
             }
 
             // 6. FX bursts
@@ -422,15 +508,23 @@ class GameRenderer(
                 }
             }
 
-            // 7. Pending building placement hint
+            // 7. Pending building placement hint (real HD building ghost)
             engine.pendingBuildType?.let { bt ->
                 val tx = (hoverWorldX / ts).toInt()
                 val ty = (hoverWorldY / ts).toInt()
                 val ok = engine.canPlaceBuilding(bt, tx, ty, engine.localTeam)
+                val sz = bt.sizeTiles * ts
+                val bx = tx * ts
+                val by = ty * ts
+                sprites.building(bt)?.let { bmp ->
+                    spritePaint.alpha = 150
+                    dstRect.set(bx - 4f, by - 10f, bx + sz + 4f, by + sz + 2f)
+                    canvas.drawBitmap(bmp, null, dstRect, spritePaint)
+                    spritePaint.alpha = 255
+                }
                 strokePaint.color = if (ok) 0xFF4ADE80.toInt() else 0xFFEF4444.toInt()
                 strokePaint.strokeWidth = 3f
-                val sz = bt.sizeTiles * ts
-                canvas.drawRect(tx * ts, ty * ts, tx * ts + sz, ty * ts + sz, strokePaint)
+                canvas.drawRect(bx, by, bx + sz, by + sz, strokePaint)
             }
         }
 
